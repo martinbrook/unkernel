@@ -1,0 +1,43 @@
+From 1f24ace932a85ac19d440b60687f5c1fb907566b Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 15:40:26 +0000
+Subject: [PATCH] wasm: kw_defconfig: IPsec algorithms, quotas and bootconfig
+ for Android
+
+The rest of android-base.config that Android user space touches and
+the kernel can give: the IPsec algorithms netd and IKEv2 configure
+(null, MD5, SHA-1, SHA-512, CMAC, XCBC, ChaCha20-Poly1305), ext4 quotas
+for installd's storage stats, and bootconfig for androidboot.*
+properties.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ arch/wasm/configs/kw_defconfig | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index 3857209335d..11a75f59fe6 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -325,3 +325,16 @@ CONFIG_XFRM_USER=y
+ CONFIG_MD=y
+ CONFIG_BLK_DEV_DM=y
+ # CONFIG_MD_BITMAP is not set
++# Android: IPsec algorithms netd and IKEv2 use, ext4 quotas installd reads
++# for storage stats, and bootconfig for androidboot.* properties
++CONFIG_CRYPTO_NULL=y
++CONFIG_CRYPTO_MD5=y
++CONFIG_CRYPTO_SHA1=y
++CONFIG_CRYPTO_SHA512=y
++CONFIG_CRYPTO_CMAC=y
++CONFIG_CRYPTO_XCBC=y
++CONFIG_CRYPTO_CHACHA20POLY1305=y
++CONFIG_QUOTA=y
++CONFIG_QFMT_V2=y
++CONFIG_QUOTACTL=y
++CONFIG_BOOT_CONFIG=y
+-- 
+2.43.0
+

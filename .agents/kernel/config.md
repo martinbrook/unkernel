@@ -109,6 +109,13 @@
   (2026-11-28). `test/android/dm-linear-test.sh` maps two out-of-order
   linear segments over a loop device with Debian's dmsetup and passes on
   1 and 2 CPUs.
+- Android: the IPsec algorithms netd and IKEv2 use (CRYPTO_NULL, MD5,
+  SHA1, SHA512, CMAC, XCBC, CHACHA20POLY1305), QUOTA with QFMT_V2 and
+  QUOTACTL, and BOOT_CONFIG, in one step: +131 KB lowered (11,599,094 to
+  11,730,049 bytes), +40 KB gzip, 24 KiB of RAM, no new imports
+  (2026-11-28). /proc/bootconfig exists and /proc/crypto lists the
+  algorithms. What is still off against android-base.config, and why, is
+  in [android-base-gaps.md](android-base-gaps.md).
 - KUNIT_DEFAULT_ENABLED is off: built-in KUnit suites run only with
   `kunit.enable=1` (about 7 s of boot for binder_alloc on the UP kernel).
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
