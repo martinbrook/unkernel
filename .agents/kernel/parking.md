@@ -215,7 +215,12 @@ CPUs).
   kernel threads park before it parks, so that a kernel thread in
   `synchronize_rcu()` or `rcu_barrier()` (with IPv6, `fqdir_work_fn()`
   after a netns exit) can reach its park point; upstream it deferred the
-  request and the cycle failed naming that thread. The rcu expedited workers and
+  request and the cycle failed naming that thread.
+  The fork also runs a settle step between the user and the kernel-thread
+  phases (`kw_park_settle_work()`, SMP only): `rcu_barrier()`, then up to
+  HZ/2 for workqueue workers in an uninterruptible sleep, so that work
+  under way (a netns teardown's `fqdir_work_fn()`) ends before the threads
+  it waits for park. Cycles then take longer (15 ms mean on 4 CPUs). The rcu expedited workers and
   `pool_workqueue_release` are kthread workers; migration, cpuhp and
   ksoftirqd are smpboot threads.
 - **The snapshot point**: every CPU but 0 is held in `arch_cpu_idle()`

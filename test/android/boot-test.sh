@@ -53,14 +53,15 @@ run() {
 	return 1
 }
 
-kwtest="console=hvc0 rdinit=/usr/bin/kwtest"
-# The Debian cases skip slow KUnit cases (binder_alloc_exhaustive_test, about
+kwtest="console=hvc0 rdinit=/usr/bin/kwtest kunit.enable=1"
+# KUnit runs only with kunit.enable=1 (the kwtest cases); were it enabled, the
+# Debian cases would skip slow KUnit cases (binder_alloc_exhaustive_test, about
 # 7 s); the kwtest cases run them all.
 quick_kunit="kunit.filter=speed>slow"
 deb_in='{4}echo KW_DEB_OK $(getconf GNU_LIBC_VERSION) $(nproc)cpu\n{2}poweroff\n'
 
-case_up()         { run up 0 'kwtest: 0 failure\(s\)' --distro none --timeout 60 --append "$kwtest"; }
-case_smp()        { run smp 0 "CPUs=${cpus}, Nodes|||kwtest: 0 failure\(s\)" --distro none --cpus "$cpus" --timeout 60 --append "$kwtest"; }
+case_up()         { run up 0 'kwtest: 0 failure\(s\)|||# Totals: pass:[0-9]+ fail:0' --distro none --timeout 60 --append "$kwtest"; }
+case_smp()        { run smp 0 "CPUs=${cpus}, Nodes|||kwtest: 0 failure\(s\)|||# Totals: pass:[0-9]+ fail:0" --distro none --cpus "$cpus" --timeout 60 --append "$kwtest"; }
 case_debian-up()  { run debian-up 0 'KW_DEB_OK glibc' --distro debian --timeout 90 --append "$quick_kunit" --input "$deb_in"; }
 case_debian-smp() { run debian-smp 0 "CPUs=${cpus}, Nodes|||KW_DEB_OK glibc .* ${cpus}cpu" --distro debian --cpus "$cpus" --timeout 90 --append "$quick_kunit" --input "$deb_in"; }
 

@@ -1,0 +1,82 @@
+From 301443a085f3b5cd12af3ba97a66065a7d5f4e1c Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 15:18:46 +0000
+Subject: [PATCH 66/67] wasm: let work under way finish before kernel threads
+ park (SMP)
+
+A workqueue worker that waits for a grace period or for callbacks
+(rcu_barrier()) once the kernel threads park may never get back to its
+park point: what it waits for runs in threads that have parked. With
+IPv6 and netfilter on, a netns teardown from kwtest's earlier checks
+left an inet_frag_wq worker in fqdir_work_fn()'s rcu_barrier() at the
+first park cycle, and 7 of 20 SMP boots failed the park check.
+
+With the user tasks parked and every kernel thread still running, run
+rcu_barrier() and then wait, at most HZ/2 and never past the cycle's
+deadline, for workers in an uninterruptible sleep. 20 of 20 SMP boots
+(2 and 4 CPUs) then passed; a cycle takes longer (15 ms mean, 58 ms max
+on 4 CPUs against about 3 ms and 20 ms).
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ arch/wasm/kernel/park.c | 37 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+
+diff --git a/arch/wasm/kernel/park.c b/arch/wasm/kernel/park.c
+index 5728cdba1aa..fc1af654996 100644
+--- a/arch/wasm/kernel/park.c
++++ b/arch/wasm/kernel/park.c
+@@ -469,6 +469,42 @@ static unsigned long kw_park_drop_caches(unsigned long deadline)
+ 	return deadline + (jiffies - j);
+ }
+ 
++/*
++ * With the user tasks parked and every kernel thread still running, let
++ * work that is already under way finish: callbacks queued by the user
++ * tasks (a netns teardown queues rcu_work that ends in rcu_barrier()), and
++ * workqueue workers in an uninterruptible sleep. A worker that waits for a
++ * grace period or for softirq work once the kernel threads park never gets
++ * back to its park point (SMP). Bounded by the cycle's deadline and HZ/2.
++ */
++static int kw_park_settle_work(unsigned long deadline)
++{
++	unsigned long until = min(deadline, jiffies + HZ / 2);
++
++	if (!IS_ENABLED(CONFIG_SMP))
++		return 0;
++	rcu_barrier();
++	while (time_before(jiffies, until)) {
++		struct task_struct *g, *t;
++		bool busy = false;
++
++		rcu_read_lock();
++		for_each_process_thread(g, t) {
++			if ((t->flags & PF_WQ_WORKER) &&
++			    (READ_ONCE(t->__state) & TASK_UNINTERRUPTIBLE) &&
++			    !(READ_ONCE(t->__state) & TASK_NOLOAD)) {
++				busy = true;
++				break;
++			}
++		}
++		rcu_read_unlock();
++		if (!busy)
++			break;
++		schedule_timeout_idle(1);
++	}
++	return 0;	/* never fails the cycle: the phase below names a blocker */
++}
++
+ static void kw_park_cycle(void)
+ {
+ 	unsigned long deadline;
+@@ -485,6 +521,7 @@ static void kw_park_cycle(void)
+ 	kw_park_nr_users = kw_park_nr_kthreads = 0;
+ 	kw_park_nr_free = 0;	/* /proc/kwpark: this cycle's snapshot's */
+ 	if (!kw_park_phase(&kw_park_users, false, deadline) &&
++	    !kw_park_settle_work(deadline) &&
+ 	    !kw_park_phase(&kw_park_kthreads, true,
+ 			   kw_park_drop ? kw_park_drop_caches(deadline) : deadline)) {
+ 		strscpy(kw_park_blocker, "-");
+-- 
+2.43.0
+

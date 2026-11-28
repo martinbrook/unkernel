@@ -90,6 +90,21 @@
   bytes per page), so it scales with `--mem` (2026-11-28).
   `test/android/cgroup-test.sh` checks a memory.max OOM kill,
   cgroup.freeze and cpuset.cpus.
+- Android: IPV6 with router preference, route info, optimistic DAD,
+  multiple tables and MIP6: +610 KB lowered, +225 KB gzip, 52 KiB of RAM,
+  no new imports (2026-11-28). TCP and UDP over ::1 work
+  (`test/android/ipv6-test.c`). eth0 gets no link-local address at boot
+  (one appears after `ip link set eth0 down` and `up`).
+- Android: netfilter, tc and IPsec as android-base.config lists them
+  (legacy iptables and ip6tables, xt matches and targets, conntrack and
+  helpers, arptables, HTB/TBF/ingress, u32/bpf/matchall, police/bpf/
+  mirred actions, IFB, XFRM user, ESP, IPCOMP, VTI, PF_KEY, UDP diag,
+  socket destroy): +949 KB lowered, +322 KB gzip, 128 KiB of RAM, no new
+  imports. xt_quota2 exists only in Android's kernels. Debian's
+  iptables-legacy 1.8.11 installs 33 netd-style rules
+  (`test/android/iptables-test.sh`).
+- KUNIT_DEFAULT_ENABLED is off: built-in KUnit suites run only with
+  `kunit.enable=1` (about 7 s of boot for binder_alloc on the UP kernel).
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
   16-byte stack slot (`snmp_seq_show` 2304 bytes, all others under 1024).
   The kernel builds without warnings; keep it that way.
