@@ -1,0 +1,33 @@
+From ac1ff1bef5c9dcc2260c0bb084738dae646e9926 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 15:28:07 +0000
+Subject: [PATCH] wasm: kw_defconfig: device-mapper for Android
+
+Android's dynamic partitions map logical partitions out of the super
+partition with dm-linear, which is part of the device-mapper core.
+dm-verity, dm-snapshot (virtual A/B) and dm-default-key come later.
+MD_BITMAP is only for md RAID, so it stays off.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ arch/wasm/configs/kw_defconfig | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index ff2d1a02caf..3857209335d 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -320,3 +320,8 @@ CONFIG_XFRM_INTERFACE=y
+ CONFIG_XFRM_MIGRATE=y
+ CONFIG_XFRM_STATISTICS=y
+ CONFIG_XFRM_USER=y
++# Android: device-mapper for dynamic partitions (dm-linear is part of the core);
++# verity, snapshot and default-key wait
++CONFIG_MD=y
++CONFIG_BLK_DEV_DM=y
++# CONFIG_MD_BITMAP is not set
+-- 
+2.43.0
+

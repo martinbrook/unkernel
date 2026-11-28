@@ -103,6 +103,12 @@
   imports. xt_quota2 exists only in Android's kernels. Debian's
   iptables-legacy 1.8.11 installs 33 netd-style rules
   (`test/android/iptables-test.sh`).
+- Android: MD and BLK_DEV_DM (dm-linear, for dynamic partitions; verity,
+  snapshot and default-key not yet): +104 KB lowered (11,495,314 to
+  11,599,094 bytes), +40 KB gzip, 16 KiB of RAM, no new imports
+  (2026-11-28). `test/android/dm-linear-test.sh` maps two out-of-order
+  linear segments over a loop device with Debian's dmsetup and passes on
+  1 and 2 CPUs.
 - KUNIT_DEFAULT_ENABLED is off: built-in KUnit suites run only with
   `kunit.enable=1` (about 7 s of boot for binder_alloc on the UP kernel).
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
@@ -111,8 +117,8 @@
 
 ## What is off
 
-- No netfilter. BPF_SYSCALL (on in the fork's Android config), KEYS, IPV6,
-  modules, swap and kallsyms are off. SECCOMP and SECCOMP_FILTER are on (filters run on the BPF
+- Upstream: no netfilter, BPF_SYSCALL, IPV6 or device-mapper (all on in
+  the fork's Android config). KEYS, modules, swap and kallsyms are off. SECCOMP and SECCOMP_FILTER are on (filters run on the BPF
   interpreter; syscalls a filter always allows skip it).
 - IKCONFIG/IKCONFIG_PROC: clang crashes on `kernel/configs.o`.
 
