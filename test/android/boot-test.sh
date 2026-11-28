@@ -8,7 +8,8 @@
 #   test/android/boot-test.sh            all cases
 #   test/android/boot-test.sh up smp     only the named cases
 #
-# Cases: up, smp (kwtest on the UP and the SMP kernel), debian-up,
+# Cases: up, smp (kwtest and any built-in KUnit suites on the UP and the
+# SMP kernel), debian-up,
 # debian-smp (Debian 13 boots and runs a command). Logs go to
 # ${KW_TEST_LOG:-/tmp/kw-boot-test}/<case>.log. Exit 0 when every case passes.
 # Environment: CPUS (SMP cases, default 2), EXTRA (more CLI options).
@@ -31,6 +32,12 @@ run() {
 	end=$(date +%s.%N)
 	local t
 	t=$(printf '%.1f' "$(echo "$end - $start" | bc)")
+	# KUnit suites built into the kernel (binder_alloc) report in KTAP at boot.
+	if grep -qE '^\[ *[0-9.]+\] +not ok ' "$log"; then
+		printf 'FAIL  %-11s %5ss  exit %d, KUnit failure\n' "$name" "$t" "$rc"
+		grep -E '^\[ *[0-9.]+\] +(not ok|# .*fail:[1-9])' "$log" | head -5 | sed 's/^/      /'
+		return 1
+	fi
 	if [ "$rc" -eq "$want" ] && grep -qE "$pass" "$log"; then
 		printf 'PASS  %-11s %5ss  exit %d\n' "$name" "$t" "$rc"
 		return 0
@@ -42,12 +49,15 @@ run() {
 }
 
 kwtest="console=hvc0 rdinit=/usr/bin/kwtest"
-deb_in='{10}echo KW_DEB_OK $(getconf GNU_LIBC_VERSION) $(nproc)cpu\n{3}poweroff\n'
+# The Debian cases skip slow KUnit cases (binder_alloc_exhaustive_test, about
+# 7 s); the kwtest cases run them all.
+quick_kunit="kunit.filter=speed>slow"
+deb_in='{4}echo KW_DEB_OK $(getconf GNU_LIBC_VERSION) $(nproc)cpu\n{2}poweroff\n'
 
 case_up()         { run up 0 'kwtest: 0 failure\(s\)' --distro none --timeout 60 --append "$kwtest"; }
 case_smp()        { run smp 0 'kwtest: 0 failure\(s\)' --distro none --cpus "$cpus" --timeout 60 --append "$kwtest"; }
-case_debian-up()  { run debian-up 0 'KW_DEB_OK glibc' --distro debian --timeout 90 --input "$deb_in"; }
-case_debian-smp() { run debian-smp 0 "KW_DEB_OK glibc .* ${cpus}cpu" --distro debian --cpus "$cpus" --timeout 90 --input "$deb_in"; }
+case_debian-up()  { run debian-up 0 'KW_DEB_OK glibc' --distro debian --timeout 90 --append "$quick_kunit" --input "$deb_in"; }
+case_debian-smp() { run debian-smp 0 "KW_DEB_OK glibc .* ${cpus}cpu" --distro debian --cpus "$cpus" --timeout 90 --append "$quick_kunit" --input "$deb_in"; }
 
 cases=("$@")
 [ ${#cases[@]} -eq 0 ] && cases=(up smp debian-up debian-smp)

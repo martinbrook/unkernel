@@ -53,7 +53,10 @@ git -C vendor/src/linux-wasm-kernel format-patch -N -o "$PWD/kernel/patches/linu
   `wasm: run arm64 user space`, which rewrites the arch and ISA patches'
   riscv64 user ABI (registers, syscalls, uapi, ELF, signals, cpuinfo, the
   feature table and `kw.isa=`, the exclusive monitor, the kernel's copy of
-  `kw_emu.h`); and last the guest pc sampling (prof.c).
+  `kw_emu.h`); the guest pc sampling (prof.c); and last, on the fork's
+  `android` branch, the Android series (the binder_alloc KUnit exit fix,
+  then `kw_defconfig` additions), kept after upstream's patches so that a
+  rebase onto upstream only appends.
 - A fix or an extension of a piece is a `git commit --fixup` of its patch,
   autosquashed; an arm64 fix, or a kwemu ABI change that changes the
   header or what the kernel advertises, is a fixup of `wasm: run arm64

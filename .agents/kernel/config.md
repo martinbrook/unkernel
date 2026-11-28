@@ -60,6 +60,16 @@
   (`CORE_DUMP_USE_REGSET`, as arm64), so `gdb prog core` works; +23.5 KB
   lowered (8,553,809 to 8,577,327 bytes), +9.1 KB gzip, +25 KB wasm64,
   4 KiB of RAM, no new imports (2026-11-23).
+- Android (fork's `android` branch): the C binder driver
+  (ANDROID_BINDER_IPC) with ANDROID_BINDERFS and the devices binder,
+  hwbinder and vndbinder: +101 KB lowered (8,287,358 to 8,388,131 bytes),
+  +38 KB gzip, +116 KB wasm64, 36 KiB of RAM, no new imports
+  (2026-11-28). KUNIT with ANDROID_BINDER_ALLOC_KUNIT_TEST built in: +54
+  KB lowered, +20 KB gzip, +63 KB wasm64, 16 KiB of RAM, no new imports;
+  the suite runs at every boot (about 7 s on the UP kernel for
+  `binder_alloc_exhaustive_test`; `kunit.filter=speed>slow` skips it).
+  The SMP kernel grows by 163 KB lowered for both. binderfs mounts with
+  `mount -t binder binder /dev/binderfs`.
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
   16-byte stack slot (`snmp_seq_show` 2304 bytes, all others under 1024).
   The kernel builds without warnings; keep it that way.
