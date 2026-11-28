@@ -5,6 +5,8 @@ DEVICE_PATH := device/kw/kw_arm64
 PRODUCT_SHIPPING_API_LEVEL := 36
 PRODUCT_USE_DYNAMIC_PARTITIONS := false
 PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
+# The kernel is built outside AOSP, so OTA packages carry no kernel info
+PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
 
 # fstab goes in the vendor ramdisk for first-stage mount, and in vendor
 # for second stage

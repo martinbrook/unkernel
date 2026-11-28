@@ -12,7 +12,7 @@ chosen.
     mkdir -p device/kw && cp -r <unkernel>/android/device/kw/kw_arm64 device/kw/
     source build/envsetup.sh
     lunch kw_arm64-trunk_staging-userdebug
-    m systemimage vendorimage userdataimage ramdisk vendor_ramdisk
+    m systemimage vendorimage userdataimage ramdisk vendorramdisk
 
 Outputs in `out/target/product/kw_arm64/`: `system.img`, `vendor.img`,
 `userdata.img`, `ramdisk.img` and `vendor_ramdisk.img`. Images built with
