@@ -208,10 +208,14 @@ CPUs).
   off their CPUs, so all on fresh stacks), then ends the round.
 - **Park points only SMP has**: the TREE_RCU grace-period kthread
   (`rcu_gp_kthread_loop`, at the top of its loop, where no grace period is
-  in progress; its wait for a request also ends on `kw_park_pending()`,
-  so no grace period starts while kernel threads park). A grace period in
-  flight finishes first, which takes 1-2 jiffies: the kernel-thread phase
-  is then most of a cycle's time (below). The rcu expedited workers and
+  in progress; its wait for a request also ends on `kw_park_pending()`).
+  A grace period in flight finishes first, which takes 1-2 jiffies: the
+  kernel-thread phase is then most of a cycle's time (below). On the
+  fork's `android` branch it also runs a grace period requested while
+  kernel threads park before it parks, so that a kernel thread in
+  `synchronize_rcu()` or `rcu_barrier()` (with IPv6, `fqdir_work_fn()`
+  after a netns exit) can reach its park point; upstream it deferred the
+  request and the cycle failed naming that thread. The rcu expedited workers and
   `pool_workqueue_release` are kthread workers; migration, cpuhp and
   ksoftirqd are smpboot threads.
 - **The snapshot point**: every CPU but 0 is held in `arch_cpu_idle()`

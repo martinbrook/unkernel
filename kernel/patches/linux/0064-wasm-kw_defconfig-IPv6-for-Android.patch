@@ -1,0 +1,42 @@
+From 28c8e84ad6128e344aacfbbba464bdbdd0971c00 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 14:12:04 +0000
+Subject: [PATCH 64/64] wasm: kw_defconfig: IPv6 for Android
+
+IPV6 with the options android-base.config asks for (router preference
+and route info, optimistic DAD, multiple tables, MIP6). The host network
+still carries IPv4 only; this is for Android's stack and netd. +610 KB
+lowered (225 KB gzip), 52 KiB of RAM, no new imports.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ arch/wasm/configs/kw_defconfig | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index 3f3cdd7fe49..7a857dcc6f4 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -64,7 +64,6 @@ CONFIG_VSOCKETS=y
+ CONFIG_VSOCKETS_DIAG=y
+ # CONFIG_VSOCKETS_LOOPBACK is not set
+ CONFIG_KWVSOCK=y
+-# CONFIG_IPV6 is not set
+ # CONFIG_WIRELESS is not set
+ # CONFIG_ETHTOOL_NETLINK is not set
+ CONFIG_DEVTMPFS=y
+@@ -204,3 +203,11 @@ CONFIG_MEMCG=y
+ CONFIG_CGROUP_FREEZER=y
+ CONFIG_CGROUP_SCHED=y
+ CONFIG_CGROUP_CPUACCT=y
++# Android: IPv6 in the kernel (the host network still carries IPv4 only),
++# with the options android-base.config asks for
++CONFIG_IPV6=y
++CONFIG_IPV6_ROUTER_PREF=y
++CONFIG_IPV6_ROUTE_INFO=y
++CONFIG_IPV6_OPTIMISTIC_DAD=y
++CONFIG_IPV6_MULTIPLE_TABLES=y
++CONFIG_IPV6_MIP6=y
+-- 
+2.43.0
+

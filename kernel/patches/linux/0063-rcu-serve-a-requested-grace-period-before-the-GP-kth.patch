@@ -1,0 +1,61 @@
+From bf8517f1833162f846ee7140026e72e2c8aa3276 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 14:12:03 +0000
+Subject: [PATCH 63/64] rcu: serve a requested grace period before the GP
+ kthread parks
+
+The TREE_RCU grace-period kthread parked at the top of its loop whenever
+kernel threads were asked to park, and deferred any grace period
+requested meanwhile until the resume. A kernel thread waiting for a
+grace period (synchronize_rcu(), rcu_barrier()) then could not get back
+to its own park point, and the cycle ended with EBUSY naming it.
+
+With IPv6 on, kwtest's first park cycle on SMP met exactly that: an
+inet_frag_wq worker in fqdir_work_fn()'s rcu_barrier(), from the netns
+teardown of an earlier check, failed every boot.
+
+Park only while no grace period is requested; a requested one runs to
+its end first, as one in flight already did. A steady stream of requests
+can still keep the kthread from parking, which ends the cycle at its
+2 s deadline as before.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ kernel/rcu/tree.c | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/kernel/rcu/tree.c b/kernel/rcu/tree.c
+index f0e2d8b6627..59bbdc51cec 100644
+--- a/kernel/rcu/tree.c
++++ b/kernel/rcu/tree.c
+@@ -2309,16 +2309,23 @@ static int __noreturn rcu_gp_kthread_loop(void *unused)
+ 
+ 		/* Handle grace-period start. */
+ 		for (;;) {
+-			/* No grace period in progress: park here (kw_park.h). */
+-			kw_park_point(rcu_gp_kthread_loop, NULL);
++			/*
++			 * No grace period in progress: park here (kw_park.h),
++			 * unless one was requested. A kernel thread that waits
++			 * for a grace period (synchronize_rcu(), rcu_barrier())
++			 * cannot reach its own park point until it ends.
++			 */
++			if (!(READ_ONCE(rcu_state.gp_flags) & RCU_GP_FLAG_INIT))
++				kw_park_point(rcu_gp_kthread_loop, NULL);
+ 			trace_rcu_grace_period(rcu_state.name, rcu_state.gp_seq,
+ 					       TPS("reqwait"));
+ 			WRITE_ONCE(rcu_state.gp_state, RCU_GP_WAIT_GPS);
+ 			swait_event_idle_exclusive(rcu_state.gp_wq,
+ 					 (READ_ONCE(rcu_state.gp_flags) &
+ 					  RCU_GP_FLAG_INIT) || kw_park_pending());
+-			/* A grace period requested meanwhile starts after the resume. */
+-			if (kw_park_pending())
++			/* Parking and no grace period requested: park first. */
++			if (kw_park_pending() &&
++			    !(READ_ONCE(rcu_state.gp_flags) & RCU_GP_FLAG_INIT))
+ 				continue;
+ 			rcu_gp_torture_wait();
+ 			WRITE_ONCE(rcu_state.gp_state, RCU_GP_DONE_GPS);
+-- 
+2.43.0
+
