@@ -21,17 +21,16 @@ Outputs in `out/target/product/kw_arm64/`: `system.img`, `vendor.img`,
 
 ## Run
 
-The kernel takes both ramdisks as one initrd: concatenated gzip cpio
-archives unpack in order.
+From an unkernel checkout with the kernel built (`./setup.sh`):
 
-    cat ramdisk.img vendor_ramdisk.img > android-initrd.cpio.gz
-    node js/cli.ts --initrd android-initrd.cpio.gz \
-        --disk system.img:ro --disk vendor.img:ro --disk userdata.img \
-        --append "console=hvc0 rdinit=/init androidboot.hardware=kw androidboot.selinux=permissive androidboot.console=hvc0" \
-        --mem 4096 --cpus 2
+    test/android/aosp-boot.sh <aosp>/out/target/product/kw_arm64
 
-The disk order is fixed by `fstab.kw` (wda system, wdb vendor, wdc
-userdata). adbd listens on vsock port 5555.
+It joins `ramdisk.img` and `vendor_ramdisk.img` into one initrd
+(concatenated gzip cpio archives unpack in order), expands sparse images
+with `simg2img`, boots with system, vendor and userdata on `wda`, `wdb`
+and `wdc` (the order `fstab.kw` expects), and reports which milestones
+reached the console: first-stage init, second-stage init, SELinux,
+servicemanager, logd and adbd. adbd listens on vsock port 5555.
 
 ## Choices
 
