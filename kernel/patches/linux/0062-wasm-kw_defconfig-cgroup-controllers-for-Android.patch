@@ -1,0 +1,45 @@
+From 66533279f7291159c0e4ab9e99d2af9968d3db1c Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 13:48:13 +0000
+Subject: [PATCH] wasm: kw_defconfig: cgroup controllers for Android
+
+MEMCG, CGROUP_SCHED (with FAIR_GROUP_SCHED), CGROUP_CPUACCT and
+CGROUP_FREEZER for init's task profiles, lmkd and the app freezer, and
+CPUSETS in kw_smp.config, since it depends on SMP. In cgroup v2,
+memory.max OOM-kills inside the group, cgroup.freeze freezes and thaws,
+and cpuset.cpus pins, on 1 and 2 CPUs. +127 KB lowered (41 KB gzip);
+4.2 MiB of RAM, nearly all of it memblock reserved, consistent with
+memcg_data in struct page (8 bytes per 4 KiB page of the 2 GiB guest).
+No new imports.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ arch/wasm/configs/kw_defconfig  | 5 +++++
+ arch/wasm/configs/kw_smp.config | 1 +
+ 2 files changed, 6 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index 0c5e990276a..3f3cdd7fe49 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -199,3 +199,8 @@ CONFIG_LSM="selinux"
+ # Android: eBPF on the interpreter (no BPF JIT on wasm), for netd, bpfloader and the cgroup hooks
+ CONFIG_BPF_SYSCALL=y
+ CONFIG_CGROUP_BPF=y
++# Android: cgroup controllers that init's task profiles, lmkd and the app freezer use
++CONFIG_MEMCG=y
++CONFIG_CGROUP_FREEZER=y
++CONFIG_CGROUP_SCHED=y
++CONFIG_CGROUP_CPUACCT=y
+diff --git a/arch/wasm/configs/kw_smp.config b/arch/wasm/configs/kw_smp.config
+index 749e2d12a01..87f067d8ab2 100644
+--- a/arch/wasm/configs/kw_smp.config
++++ b/arch/wasm/configs/kw_smp.config
+@@ -2,3 +2,4 @@
+ # One wasm instance per CPU on a shared memory; see arch/wasm/Kconfig, SMP.
+ CONFIG_SMP=y
+ CONFIG_NR_CPUS=16
++CONFIG_CPUSETS=y
+-- 
+2.43.0
+

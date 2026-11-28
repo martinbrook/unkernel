@@ -83,6 +83,13 @@
   KB (2026-11-28). `test/android/bpf-cgroup-test.c` (a cgroup_skb egress
   counter in an array map, attached to a cgroup v2 directory, pinned in
   bpffs) passes on 1 and 2 CPUs.
+- Android: MEMCG, CGROUP_SCHED (FAIR_GROUP_SCHED), CGROUP_CPUACCT,
+  CGROUP_FREEZER, and CPUSETS in kw_smp.config (it depends on SMP): +127
+  KB lowered, +41 KB gzip, no new imports, but 4.2 MiB of RAM on a 2 GiB
+  guest (memblock reserved; MEMCG adds `memcg_data` to struct page, 8
+  bytes per page), so it scales with `--mem` (2026-11-28).
+  `test/android/cgroup-test.sh` checks a memory.max OOM kill,
+  cgroup.freeze and cpuset.cpus.
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
   16-byte stack slot (`snmp_seq_show` 2304 bytes, all others under 1024).
   The kernel builds without warnings; keep it that way.

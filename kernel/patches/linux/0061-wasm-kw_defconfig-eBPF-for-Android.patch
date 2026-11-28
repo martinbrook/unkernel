@@ -1,4 +1,4 @@
-From 10b49bc6012b16938edb819ce4809bfe21891b8e Mon Sep 17 00:00:00 2001
+From 520097d863ea26b84f73540907212004653d836a Mon Sep 17 00:00:00 2001
 From: Martin Brook <martin.brook100@googlemail.com>
 Date: Sat, 28 Nov 2026 13:36:26 +0000
 Subject: [PATCH] wasm: kw_defconfig: eBPF for Android
@@ -11,14 +11,22 @@ directory and pinned in bpffs, works on 1 and 2 CPUs. +992 KB lowered
 
 Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
 ---
- arch/wasm/configs/kw_defconfig | 3 +++
- 1 file changed, 3 insertions(+)
+ arch/wasm/configs/kw_defconfig | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
-index e349d9f9f7a..a2b6cb8ad9f 100644
+index e349d9f9f7a..0c5e990276a 100644
 --- a/arch/wasm/configs/kw_defconfig
 +++ b/arch/wasm/configs/kw_defconfig
-@@ -197,3 +197,6 @@ CONFIG_SECURITY=y
+@@ -36,7 +36,6 @@ CONFIG_KCMP=y
+ CONFIG_USERFAULTFD=y
+ # CONFIG_KALLSYMS is not set
+ # CONFIG_IO_URING is not set
+-# CONFIG_BPF_SYSCALL is not set
+ # ELF core dumps, their notes from the ptrace regsets (gdb prog core)
+ CONFIG_COREDUMP=y
+ # CONFIG_SWAP is not set
+@@ -197,3 +196,6 @@ CONFIG_SECURITY=y
  CONFIG_SECURITY_NETWORK=y
  CONFIG_SECURITY_SELINUX=y
  CONFIG_LSM="selinux"
