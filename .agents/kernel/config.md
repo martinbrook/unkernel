@@ -77,14 +77,20 @@
   selinuxfs mounts (enforce 0, policy version 35). AUDIT brings kauditd,
   which needs its park point (parking.md). LSM_MMAP_MIN_ADDR follows at
   65536.
+- Android: BPF_SYSCALL and CGROUP_BPF (interpreter only): +992 KB
+  lowered (8,817,193 to 9,809,350 bytes, with SELinux on), +352 KB gzip,
+  +1,094 KB wasm64, 128 KiB of RAM, no new imports; the SMP kernel +1,006
+  KB (2026-11-28). `test/android/bpf-cgroup-test.c` (a cgroup_skb egress
+  counter in an array map, attached to a cgroup v2 directory, pinned in
+  bpffs) passes on 1 and 2 CPUs.
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
   16-byte stack slot (`snmp_seq_show` 2304 bytes, all others under 1024).
   The kernel builds without warnings; keep it that way.
 
 ## What is off
 
-- No netfilter. BPF_SYSCALL, KEYS, IPV6, modules, swap and kallsyms are
-  off. SECCOMP and SECCOMP_FILTER are on (filters run on the BPF
+- No netfilter. BPF_SYSCALL (on in the fork's Android config), KEYS, IPV6,
+  modules, swap and kallsyms are off. SECCOMP and SECCOMP_FILTER are on (filters run on the BPF
   interpreter; syscalls a filter always allows skip it).
 - IKCONFIG/IKCONFIG_PROC: clang crashes on `kernel/configs.o`.
 

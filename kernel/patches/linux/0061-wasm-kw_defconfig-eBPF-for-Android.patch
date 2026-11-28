@@ -1,0 +1,30 @@
+From 10b49bc6012b16938edb819ce4809bfe21891b8e Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 13:36:26 +0000
+Subject: [PATCH] wasm: kw_defconfig: eBPF for Android
+
+BPF_SYSCALL and CGROUP_BPF, on the interpreter since wasm has no BPF
+JIT: netd, bpfloader and the cgroup hooks need them. A cgroup_skb
+egress program counting into an array map, attached to a cgroup v2
+directory and pinned in bpffs, works on 1 and 2 CPUs. +992 KB lowered
+(352 KB gzip), 128 KiB of RAM, no new imports.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ arch/wasm/configs/kw_defconfig | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index e349d9f9f7a..a2b6cb8ad9f 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -197,3 +197,6 @@ CONFIG_SECURITY=y
+ CONFIG_SECURITY_NETWORK=y
+ CONFIG_SECURITY_SELINUX=y
+ CONFIG_LSM="selinux"
++# Android: eBPF on the interpreter (no BPF JIT on wasm), for netd, bpfloader and the cgroup hooks
++CONFIG_BPF_SYSCALL=y
++CONFIG_CGROUP_BPF=y
+-- 
+2.43.0
+
