@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 martin brook
+on early-init
+    # binderfs, as Cuttlefish does
+    mkdir /dev/binderfs
+    mount binder binder /dev/binderfs stats=global
+    symlink /dev/binderfs/binder /dev/binder
+    symlink /dev/binderfs/hwbinder /dev/hwbinder
+    symlink /dev/binderfs/vndbinder /dev/vndbinder
+
+on fs
+    mount_all /vendor/etc/fstab.kw --late
+
+on post-fs-data
+    setprop vold.post_fs_data_done 1
+
+# adbd on vsock port 5555; the host bridges it with vm.vsock.connect
+on property:ro.debuggable=1
+    setprop service.adb.listen_addrs vsock:5555
