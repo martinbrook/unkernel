@@ -9,7 +9,10 @@
 # vendor.img, userdata.img, ramdisk.img and vendor_ramdisk.img). The
 # console goes to ${KW_AOSP_LOG:-/tmp/kw-aosp}/console.log. SECONDS is the
 # CLI timeout (default 900). Environment: CPUS (default 2), MEM in MiB
-# (default 3072; RAM must stay below 4 GiB), EXTRA (more CLI options).
+# (default 3072; RAM must stay below 4 GiB), EXTRA (more CLI options),
+# KERNEL (a prebuilt unkernel.wasm bundle, for a checkout that has not
+# built the kernel) and KW_CLI (default: node js/cli.ts when the checkout
+# has node_modules, else npx -y unkernel, which needs only Node 24).
 # Exit 0 when every milestone was seen.
 set -uo pipefail
 
@@ -40,7 +43,11 @@ done
 cat "$p/ramdisk.img" "$p/vendor_ramdisk.img" >"$out/initrd.cpio.gz"
 
 cmdline="console=hvc0 rdinit=/init androidboot.hardware=kw androidboot.selinux=permissive androidboot.console=hvc0 printk.devkmsg=on"
-node js/cli.ts --initrd "$out/initrd.cpio.gz" \
+if [ -n "${KW_CLI:-}" ]; then cli=($KW_CLI)
+elif [ -d node_modules ]; then cli=(node js/cli.ts)
+else cli=(npx -y unkernel); fi
+kernel=(); [ -n "${KERNEL:-}" ] && kernel=(--kernel "$(realpath "$KERNEL")")
+"${cli[@]}" "${kernel[@]}" --initrd "$out/initrd.cpio.gz" \
 	--disk "$out/system.raw:ro" --disk "$out/vendor.raw:ro" --disk "$data" \
 	--append "$cmdline" --mem "${MEM:-3072}" --cpus "${CPUS:-2}" \
 	--timeout "$timeout" ${EXTRA:-} >"$out/console.log" 2>&1 </dev/null
