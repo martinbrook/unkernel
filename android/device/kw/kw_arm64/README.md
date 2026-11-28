@@ -9,12 +9,12 @@ chosen.
     mkdir aosp && cd aosp
     repo init -u https://android.googlesource.com/platform/manifest -b android-latest-release
     repo sync -c -j8
-    mkdir -p device/kw && cp -r <unkernel>/android/device/kw/arm64 device/kw/
+    mkdir -p device/kw && cp -r <unkernel>/android/device/kw/kw_arm64 device/kw/
     source build/envsetup.sh
     lunch kw_arm64-trunk_staging-userdebug
     m systemimage vendorimage userdataimage ramdisk vendor_ramdisk
 
-Outputs in `out/target/product/arm64/`: `system.img`, `vendor.img`,
+Outputs in `out/target/product/kw_arm64/`: `system.img`, `vendor.img`,
 `userdata.img`, `ramdisk.img` and `vendor_ramdisk.img`. Images built with
 `BOARD_*_FILE_SYSTEM_TYPE := erofs` come out raw (not sparse); convert
 `userdata.img` with `simg2img` if it is sparse.

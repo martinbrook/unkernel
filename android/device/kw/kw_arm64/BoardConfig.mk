@@ -38,4 +38,4 @@ BOARD_USERDATAIMAGE_PARTITION_SIZE := 4294967296
 # AVB off for now (no bootloader to verify anything)
 BOARD_AVB_ENABLE := false
 
-BOARD_SEPOLICY_DIRS += device/kw/arm64/sepolicy
+BOARD_SEPOLICY_DIRS += device/kw/kw_arm64/sepolicy

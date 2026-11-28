@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (C) 2026 martin brook
-DEVICE_PATH := device/kw/arm64
+DEVICE_PATH := device/kw/kw_arm64
 
 PRODUCT_SHIPPING_API_LEVEL := 36
 PRODUCT_USE_DYNAMIC_PARTITIONS := false
