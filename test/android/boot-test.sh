@@ -38,12 +38,17 @@ run() {
 		grep -E '^\[ *[0-9.]+\] +(not ok|# .*fail:[1-9])' "$log" | head -5 | sed 's/^/      /'
 		return 1
 	fi
-	if [ "$rc" -eq "$want" ] && grep -qE "$pass" "$log"; then
+	# PASS_REGEX may hold several patterns separated by |||, all required.
+	local found=1 p
+	while IFS= read -r p; do
+		grep -qE "$p" "$log" || found=0
+	done <<<"${pass//|||/$'\n'}"
+	if [ "$rc" -eq "$want" ] && [ "$found" -eq 1 ]; then
 		printf 'PASS  %-11s %5ss  exit %d\n' "$name" "$t" "$rc"
 		return 0
 	fi
 	printf 'FAIL  %-11s %5ss  exit %d (want %d), marker %s\n' "$name" "$t" "$rc" "$want" \
-		"$(grep -qE "$pass" "$log" && echo found || echo missing)"
+		"$([ "$found" -eq 1 ] && echo found || echo missing)"
 	grep -E "FAIL|failure|panic|Oops|BUG|trap" "$log" | head -5 | sed 's/^/      /'
 	return 1
 }
@@ -55,9 +60,9 @@ quick_kunit="kunit.filter=speed>slow"
 deb_in='{4}echo KW_DEB_OK $(getconf GNU_LIBC_VERSION) $(nproc)cpu\n{2}poweroff\n'
 
 case_up()         { run up 0 'kwtest: 0 failure\(s\)' --distro none --timeout 60 --append "$kwtest"; }
-case_smp()        { run smp 0 'kwtest: 0 failure\(s\)' --distro none --cpus "$cpus" --timeout 60 --append "$kwtest"; }
+case_smp()        { run smp 0 "CPUs=${cpus}, Nodes|||kwtest: 0 failure\(s\)" --distro none --cpus "$cpus" --timeout 60 --append "$kwtest"; }
 case_debian-up()  { run debian-up 0 'KW_DEB_OK glibc' --distro debian --timeout 90 --append "$quick_kunit" --input "$deb_in"; }
-case_debian-smp() { run debian-smp 0 "KW_DEB_OK glibc .* ${cpus}cpu" --distro debian --cpus "$cpus" --timeout 90 --append "$quick_kunit" --input "$deb_in"; }
+case_debian-smp() { run debian-smp 0 "CPUs=${cpus}, Nodes|||KW_DEB_OK glibc .* ${cpus}cpu" --distro debian --cpus "$cpus" --timeout 90 --append "$quick_kunit" --input "$deb_in"; }
 
 cases=("$@")
 [ ${#cases[@]} -eq 0 ] && cases=(up smp debian-up debian-smp)
