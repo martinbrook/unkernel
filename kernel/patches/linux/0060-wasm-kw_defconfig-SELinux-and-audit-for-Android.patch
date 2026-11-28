@@ -1,0 +1,32 @@
+From 424291c678d93d913278799d1519a0ae5626f8fc Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 13:26:12 +0000
+Subject: [PATCH 60/60] wasm: kw_defconfig: SELinux and audit for Android
+
+SECURITY, SECURITY_NETWORK, SECURITY_SELINUX and AUDIT, with SELinux the
+only LSM. No policy is loaded until a user space loads one (Android's
+init does), so other guests run as before. +374 KB lowered (114 KB
+gzip), 120 KiB of RAM, no new imports.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ arch/wasm/configs/kw_defconfig | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index a2e7740f64f..e349d9f9f7a 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -191,3 +191,9 @@ CONFIG_ANDROID_BINDERFS=y
+ CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder"
+ CONFIG_KUNIT=y
+ CONFIG_ANDROID_BINDER_ALLOC_KUNIT_TEST=y
++# Android: SELinux (Phase 2); no policy is loaded until Android's init does
++CONFIG_AUDIT=y
++CONFIG_SECURITY=y
++CONFIG_SECURITY_NETWORK=y
++CONFIG_SECURITY_SELINUX=y
++CONFIG_LSM="selinux"
+-- 
+2.43.0
+

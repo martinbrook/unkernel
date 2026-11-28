@@ -1,0 +1,49 @@
+From 1ee5910c545956fa502469bcbe24466191d8c5e4 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 13:26:11 +0000
+Subject: [PATCH 59/60] audit: a park point for kauditd
+
+kauditd is the first kernel thread that AUDIT brings, and without a park
+point every park cycle (kwtest's park check, snapshots) failed with
+EBUSY naming it. Park at the top of its loop, where it holds no locks
+and no netns or socket reference, and end its wait on kw_park_pending().
+Re-entering kauditd_thread() only repeats set_freezable().
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ kernel/audit.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/kernel/audit.c b/kernel/audit.c
+index 9412af9144b..966d6bb131c 100644
+--- a/kernel/audit.c
++++ b/kernel/audit.c
+@@ -41,6 +41,7 @@
+ #include <linux/slab.h>
+ #include <linux/err.h>
+ #include <linux/kthread.h>
++#include <linux/kw_park.h>
+ #include <linux/kernel.h>
+ #include <linux/syscalls.h>
+ #include <linux/spinlock.h>
+@@ -892,6 +893,7 @@ static int kauditd_thread(void *dummy)
+ 
+ 	set_freezable();
+ 	while (!kthread_should_stop()) {
++		kw_park_point(kauditd_thread, dummy);
+ 		/* NOTE: see the lock comments in auditd_send_unicast_skb() */
+ 		rcu_read_lock();
+ 		ac = rcu_dereference(auditd_conn);
+@@ -951,7 +953,8 @@ static int kauditd_thread(void *dummy)
+ 		 *       do the multicast send and rotate records from the
+ 		 *       main queue to the retry/hold queues */
+ 		wait_event_freezable(kauditd_wait,
+-				(skb_queue_len_lockless(&audit_queue) ? 1 : 0));
++				(skb_queue_len_lockless(&audit_queue) ? 1 : 0) ||
++				kw_park_pending());
+ 	}
+ 
+ 	return 0;
+-- 
+2.43.0
+

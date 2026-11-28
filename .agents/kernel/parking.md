@@ -43,7 +43,8 @@ kernel (SMP, below).
   (`devtmpfs_work_fn`), oom_reaper, kcompactd (`kcompactd_loop`), kswapd
   (`kswapd_loop`), khvcd, kjournald2 (`kjournald2_loop`), ext4lazyinit
   (`ext4_lazyinit_thread`, at its loop top) and on SMP the TREE_RCU
-  grace-period kthread (`rcu_gp_kthread_loop`). Waits that a wakeup does not
+  grace-period kthread (`rcu_gp_kthread_loop`); with AUDIT (the fork's
+  Android config) kauditd (`kauditd_thread`). Waits that a wakeup does not
   end (`wait_event*()`) also end on `kw_park_pending()`, and the loop then
   skips its work. **A new kernel thread (a driver, a config option) needs
   a park point too**, or every cycle fails with EBUSY naming it; `cat

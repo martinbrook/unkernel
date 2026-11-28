@@ -70,6 +70,13 @@
   `binder_alloc_exhaustive_test`; `kunit.filter=speed>slow` skips it).
   The SMP kernel grows by 163 KB lowered for both. binderfs mounts with
   `mount -t binder binder /dev/binderfs`.
+- Android: SELinux (SECURITY, SECURITY_NETWORK, SECURITY_SELINUX, AUDIT;
+  `LSM="selinux"`): +374 KB lowered (8,442,841 to 8,817,193 bytes), +114
+  KB gzip, +417 KB wasm64, 120 KiB of RAM, no new imports; the SMP kernel
+  +374 KB (2026-11-28). No policy is loaded until user space loads one;
+  selinuxfs mounts (enforce 0, policy version 35). AUDIT brings kauditd,
+  which needs its park point (parking.md). LSM_MMAP_MIN_ADDR follows at
+  65536.
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
   16-byte stack slot (`snmp_seq_show` 2304 bytes, all others under 1024).
   The kernel builds without warnings; keep it that way.
