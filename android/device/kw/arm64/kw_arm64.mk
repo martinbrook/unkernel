@@ -4,7 +4,7 @@
 # ARMv8.0 CPU). 64-bit only, no kernel modules, no bootloader.
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_system.mk)
-$(call inherit-product, $(LOCAL_DIR)/device.mk)
+$(call inherit-product, device/kw/arm64/device.mk)
 
 PRODUCT_NAME := kw_arm64
 PRODUCT_DEVICE := arm64

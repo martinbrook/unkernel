@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (C) 2026 martin brook
+DEVICE_PATH := device/kw/arm64
+
 PRODUCT_SHIPPING_API_LEVEL := 36
 PRODUCT_USE_DYNAMIC_PARTITIONS := false
 PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
@@ -7,10 +9,10 @@ PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
 # fstab goes in the vendor ramdisk for first-stage mount, and in vendor
 # for second stage
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/fstab.kw:$(TARGET_COPY_OUT_VENDOR_RAMDISK)/first_stage_ramdisk/fstab.kw \
-    $(LOCAL_PATH)/fstab.kw:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.kw \
-    $(LOCAL_PATH)/init.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.kw.rc \
-    $(LOCAL_PATH)/ueventd.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
+    $(DEVICE_PATH)/fstab.kw:$(TARGET_COPY_OUT_VENDOR_RAMDISK)/first_stage_ramdisk/fstab.kw \
+    $(DEVICE_PATH)/fstab.kw:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.kw \
+    $(DEVICE_PATH)/init.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.kw.rc \
+    $(DEVICE_PATH)/ueventd.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
 # kwemu is a slow software CPU
 PRODUCT_VENDOR_PROPERTIES += \
