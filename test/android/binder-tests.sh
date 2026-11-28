@@ -58,7 +58,7 @@ poweroff
 fails=0
 for c in "${cpus[@]}"; do
 	log="$out/debian-${c}cpu.log"
-	node js/cli.ts --distro debian --user root --cpus "$c" --append "kunit.filter=speed>slow" \
+	node js/cli.ts --distro debian --user root --cpus "$c" --append "kunit.enable=1 kunit.filter=speed>slow" \
 		--mount "$bin:/mnt/t:ro" --timeout 600 --input "$guest" >"$log" 2>&1 </dev/null
 	rc=$?
 	results=$(grep -ao 'KWB [a-zA-Z_-]* rc=[0-9].*' "$log" | sed 's/^KWB //')
