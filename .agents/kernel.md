@@ -387,10 +387,15 @@ MTE, PAC, BTI, GCS or POE.
   unimplemented instruction. Every feature kwemu implements starts on.
 - Address space: user page tables keep the Sv48 format, and TASK_SIZE is
   1 << 48 (256 TiB), arm64's 48-bit VA: all four levels' index bits, with
-  no sign-extended upper half (kwemu faults any address at or above
-  1 << 48), so large reservations such as .NET's 256 GiB GC regions range
-  and Ladybird's 4 TiB GC cage fit. kwemu has no top-byte-ignore, so tagged pointers fault (SIGSEGV),
-  and there is no tagged address ABI (`PR_SET_TAGGED_ADDR_CTRL`).
+  no sign-extended upper half (kwemu faults any untagged address at or
+  above 1 << 48), so large reservations such as .NET's 256 GiB GC regions
+  range and Ladybird's 4 TiB GC cage fit. Loads and stores ignore the top
+  byte (TBI0, which arm64 Linux always sets for EL0): kwemu walks and
+  reports a fault with the untagged address, and keys the TLB entry by the
+  tagged page. Scudo, bionic's allocator, writes every chunk header through
+  a tag-2 pointer, so Android's init needs it. Instruction fetch is not
+  tagged. There is no tagged address ABI (`PR_SET_TAGGED_ADDR_CTRL` fails),
+  so syscalls take untagged pointers and bionic leaves its heap untagged.
 - New code: user space makes it visible with DC CVAU and IC IVAU (CTR_EL0
   has IDC = DIC = 0); there is no cache-flush syscall. IC IVAU on one CPU
   is seen by every CPU (smp.md, MM).

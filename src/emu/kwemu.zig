@@ -46,6 +46,12 @@ const invalid_tag = std.math.maxInt(u64);
 /// Write-TLB tag flag: the page holds decoded code, so stores must take the
 /// slow path (which invalidates the affected blocks). Never matches a vpn.
 const code_flag: u64 = 1 << 63;
+/// Top-byte-ignore: the address without its tag (bits 63:56), and the vpn
+/// bits that tag occupies.
+inline fn untag(va: u64) u64 {
+    return va & ((1 << 56) - 1);
+}
+const vpn_tag_bits: u64 = 0xff << (56 - page_shift);
 
 /// Data TLB entry: host address = va +% add.
 const Tlb = extern struct { tag: u64, add: u64 };
@@ -328,8 +334,9 @@ pub const Cpu = extern struct {
         while (true) : (vpn += 1) {
             const i: usize = @intCast(vpn & (tlb_n - 1));
             const d: usize = @intCast(vpn & (dtlb_n - 1));
-            if (self.priv.tlb_r[d].tag == vpn) self.priv.tlb_r[d].tag = invalid_tag;
-            if (self.priv.tlb_w[d].tag & ~code_flag == vpn) self.priv.tlb_w[d].tag = invalid_tag;
+            // Any tag of the page (TBI fills share the page's slot)
+            if (self.priv.tlb_r[d].tag & ~vpn_tag_bits == vpn) self.priv.tlb_r[d].tag = invalid_tag;
+            if (self.priv.tlb_w[d].tag & ~(code_flag | vpn_tag_bits) == vpn) self.priv.tlb_w[d].tag = invalid_tag;
             for (self.priv.tlb_x[2 * i ..][0..2]) |*x| {
                 if (x.tag == vpn) {
                     x.tag = invalid_tag;
@@ -381,7 +388,8 @@ pub const Cpu = extern struct {
         for (x) |e| if (e.tag == vpn) return (vpn << page_shift) +% e.add;
         const r = self.priv.tlb_r[@intCast(vpn & (dtlb_n - 1))];
         if (r.tag == vpn) return (vpn << page_shift) +% r.add;
-        if (va >> 48 != 0) return null;
+        const ua = untag(va);
+        if (ua >> 48 != 0) return null;
         var table = self.pgd;
         var level: u6 = 3;
         while (true) : (level -= 1) {
@@ -439,19 +447,25 @@ pub const Cpu = extern struct {
             .exec => count(self, "walks_x", 1),
         }
         // User addresses are the whole 48 bits the four levels index (as
-        // arm64's TTBR0 with 48-bit VAs): no sign-extended upper half.
-        if (va >> 48 != 0) return self.fault(va, access);
+        // arm64's TTBR0 with 48-bit VAs): no sign-extended upper half. Data
+        // accesses ignore the top byte (TBI0, which arm64 Linux always sets
+        // for EL0): the walk and a fault use the untagged address, and the
+        // TLB entry is keyed by the tagged page, so the fast paths and the
+        // JIT hit it unchanged. Tags never reach the index bits, so every
+        // tag of a page shares its slot (flushRange relies on that).
+        const ua = if (access == .exec) va else untag(va);
+        if (ua >> 48 != 0) return self.fault(ua, access);
         var table = self.pgd;
         var level: u6 = 3;
         const pte: u64 = while (true) : (level -= 1) {
-            const idx = (va >> (page_shift + 9 * @as(u6, level))) & 511;
+            const idx = (ua >> (page_shift + 9 * @as(u6, level))) & 511;
             const e = hostLoad(u64, self.phys_base +% table +% idx * 8);
-            if (e & pte_v == 0) return self.fault(va, access);
+            if (e & pte_v == 0) return self.fault(ua, access);
             if (e & (pte_r | pte_w | pte_x) != 0) {
-                if (level != 0) return self.fault(va, access); // no superpages
+                if (level != 0) return self.fault(ua, access); // no superpages
                 break e;
             }
-            if (level == 0) return self.fault(va, access);
+            if (level == 0) return self.fault(ua, access);
             table = ((e >> 10) & ppn_mask) << page_shift;
         };
         const need: u64 = switch (access) {
@@ -459,8 +473,8 @@ pub const Cpu = extern struct {
             .write => pte_w | pte_u | pte_a | pte_d,
             .exec => pte_x | pte_u | pte_a,
         };
-        if (pte & need != need) return self.fault(va, access);
-        if (pte & (pte_w | pte_r) == pte_w) return self.fault(va, access); // reserved
+        if (pte & need != need) return self.fault(ua, access);
+        if (pte & (pte_w | pte_r) == pte_w) return self.fault(ua, access); // reserved
         const host = self.phys_base +% (((pte >> 10) & ppn_mask) << page_shift);
         const vpn = va >> page_shift;
         const i: usize = @intCast(vpn & (tlb_n - 1));
