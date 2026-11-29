@@ -92,6 +92,11 @@
   vmalloc-flat). +47 KB lowered (11,776,976 to 11,824,547), +17 KB gzip,
   no new imports (2026-11-29). bpf-cgroup-test passes with
   bpf_jit_enable=1 on 2 CPUs.
+- arch/wasm selects HAVE_EFFICIENT_UNALIGNED_ACCESS (patch 0073): wasm
+  loads and stores work at any address (only atomics trap unaligned).
+  The BPF verifier then allows unaligned packet access as on arm64, which
+  Android's tethering rawip programs need. -12 KB lowered (11,824,547 to
+  11,812,829), no new imports (2026-11-29).
 - Android: MEMCG, CGROUP_SCHED (FAIR_GROUP_SCHED), CGROUP_CPUACCT,
   CGROUP_FREEZER, and CPUSETS in kw_smp.config (it depends on SMP): +127
   KB lowered, +41 KB gzip, no new imports, but 4.2 MiB of RAM on a 2 GiB
