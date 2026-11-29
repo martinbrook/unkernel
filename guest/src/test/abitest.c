@@ -16,8 +16,9 @@
  * [sigpage] (its two instructions), a read() interrupted without
  * SA_RESTART (EINTR) and restarted with it, fork by clone(SIGCHLD) with the
  * child's x0 = 0 and wait4's status, and clone(CLONE_SETTLS) setting the
- * thread's TPIDR_EL0 with CLONE_CHILD_CLEARTID, and loads and stores through
- * tagged pointers (top-byte-ignore).
+ * thread's TPIDR_EL0 with CLONE_CHILD_CLEARTID, loads and stores through
+ * tagged pointers (top-byte-ignore), and a thread that shares the fs_struct
+ * still resolving paths after the main thread's unshare(CLONE_NEWNS).
  *
  * Build and run (kernel.md, Kernel tests):
  *   zig cc -target aarch64-linux-none -nostdlib -ffreestanding -static -O2 \
@@ -51,7 +52,7 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f)
 enum { NR_write = 64, NR_exit_group = 94, NR_kill = 129, NR_rt_sigaction = 134, NR_rt_sigreturn = 139,
        NR_getpid = 172, NR_clone = 220, NR_execve = 221, NR_wait4 = 260, NR_mmap = 222, NR_munmap = 215,
        NR_reboot = 142, NR_uname = 160, NR_pipe2 = 59, NR_read = 63, NR_setitimer = 103, NR_exit = 93,
-       NR_futex = 98, NR_personality = 92, NR_nanosleep = 101 };
+       NR_futex = 98, NR_personality = 92, NR_nanosleep = 101, NR_unshare = 97, NR_faccessat = 48 };
 
 void *memset(void *d, int c, unsigned long n) { char *p = d; while (n--) *p++ = c; return d; }
 void *memcpy(void *d, const void *s, unsigned long n) { char *p = d; const char *q = s; while (n--) *p++ = *q++; return d; }
@@ -169,12 +170,20 @@ static volatile int alarms;
 static void on_alarm(int sig) { (void)sig; alarms++; }
 
 static volatile u64 child_tp;
+static const char *child_path;	/* set: wait for child_go, then faccessat it */
+static volatile int child_go;
+static volatile long child_access = 1;
 static int child_fn(void)
 {
 	u64 tp;
 
 	__asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
 	child_tp = tp;
+	if (child_path) {
+		while (!child_go)
+			sys(NR_futex, &child_go, 0 /* WAIT */, 0, 0, 0, 0);
+		child_access = sys(NR_faccessat, -100 /* AT_FDCWD */, child_path, 0 /* F_OK */, 0);
+	}
 	return 0;
 }
 
@@ -358,6 +367,25 @@ static void tests(const struct entry_regs *entry, const char *self, char **envp)
 	u64 tp;
 	__asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
 	check(tp == 0, "the parent's TPIDR_EL0 unchanged by the thread's");
+
+	/*
+	 * Android's init: the main thread unshares the mount namespace while
+	 * another thread (the property service) shares its fs_struct and goes
+	 * on resolving paths. Last, since it leaves this thread in a new
+	 * namespace. As PID 1 this covers validate_fs_switch() (fs_struct.c).
+	 */
+	child_path = self;
+	ctid = 1;
+	tid = clone_thread(flags, stack + sizeof(stack), 0, 0, (int *)&ctid);
+	long un = sys(NR_unshare, 0x20000 /* CLONE_NEWNS */);
+	child_go = 1;
+	sys(NR_futex, &child_go, 1 /* WAKE */, 1, 0, 0, 0);
+	while (ctid)
+		sys(NR_futex, &ctid, 0 /* WAIT */, 1, 0, 0, 0);
+	check(tid > 0 && un == 0 && child_access == 0,
+	      "unshare(CLONE_NEWNS) leaves a CLONE_FS thread's root alone");
+	if (child_access)
+		puts_("     faccessat in the thread: "), hex(child_access), puts_("\n");
 }
 
 __attribute__((used)) void cstart(const struct entry_regs *entry, u64 *sp)
