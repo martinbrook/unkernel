@@ -39,6 +39,12 @@ PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.enable_uffd_gc=false \
     ro.hardware.egl=swiftshader
 
+# unkernel has no /dev/ashmem (upstream Linux dropped ashmem in 5.18): shared
+# memory regions (libcutils ashmem_create_region) use memfd instead; without
+# it system_server dies at start ("Failed to create ashmem")
+PRODUCT_SYSTEM_PROPERTIES += \
+    sys.use_memfd=true
+
 # Compile all dex code at build time; nothing is left to JIT at boot
 WITH_DEXPREOPT := true
 DONT_DEXPREOPT_PREBUILTS := false
