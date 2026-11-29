@@ -21,6 +21,7 @@ p="${1:?usage: $0 PRODUCT_OUT [SECONDS]}"
 timeout="${2:-900}"
 out="${KW_AOSP_LOG:-/tmp/kw-aosp}"
 mkdir -p "$out"
+out=$(realpath "$out")
 
 for f in system.img vendor.img userdata.img ramdisk.img vendor_ramdisk.img; do
 	[ -s "$p/$f" ] || { echo "missing $p/$f" >&2; exit 2; }
@@ -45,12 +46,15 @@ cat "$p/ramdisk.img" "$p/vendor_ramdisk.img" >"$out/initrd.cpio.gz"
 cmdline="console=hvc0 rdinit=/init androidboot.hardware=kw androidboot.selinux=permissive androidboot.console=hvc0 printk.devkmsg=on"
 if [ -n "${KW_CLI:-}" ]; then cli=($KW_CLI)
 elif [ -d node_modules ]; then cli=(node js/cli.ts)
-else cli=(npx -y unkernel); fi
+else cli=(npx -y unkernel@latest); fi
+# npx inside this checkout would pick the local package (no bin), so run the
+# CLI from the log directory; every path below is absolute
+clidir=$PWD; [ "${cli[0]}" = npx ] && clidir=$out
 kernel=(); [ -n "${KERNEL:-}" ] && kernel=(--kernel "$(realpath "$KERNEL")")
-"${cli[@]}" "${kernel[@]}" --initrd "$out/initrd.cpio.gz" \
+(cd "$clidir" && exec "${cli[@]}" "${kernel[@]}" --initrd "$out/initrd.cpio.gz" \
 	--disk "$out/system.raw:ro" --disk "$out/vendor.raw:ro" --disk "$data" \
 	--append "$cmdline" --mem "${MEM:-3072}" --cpus "${CPUS:-2}" \
-	--timeout "$timeout" ${EXTRA:-} >"$out/console.log" 2>&1 </dev/null
+	--timeout "$timeout" ${EXTRA:-}) >"$out/console.log" 2>&1 </dev/null
 rc=$?
 
 fails=0
