@@ -177,7 +177,11 @@ a patch re-export.
   guest ISA (`_PAGE_PROT_NONE` = G, arch/riscv's swap format), in 4 levels
   with the P4D folded; kwemu walks them like hardware.
 - vmalloc returns direct-mapped memory (`mm/vmalloc-flat.c`), so `vmap()`
-  of scattered pages returns NULL (nothing in this config hits that).
+  of scattered pages returns NULL. Two users hit that: lz4 erofs
+  (config.md) and BPF ring buffers, which map their data twice; under
+  VMALLOC_FLAT the ring buffer is one contiguous block whose kernel
+  producers pad to the end instead of wrapping (patch 0074, kernel/bpf/
+  ringbuf.c; test/android/bpf-ringbuf-test.c).
   There is no `VMAP_STACK` and no stack guard; per-cpu memory is
   `percpu-km`. Kernel stacks are 16 KiB shadow stacks; overflow is not
   detected.

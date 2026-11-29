@@ -11,8 +11,10 @@
 # CLI timeout (default 900). Environment: CPUS (default 2), MEM in MiB
 # (default 3072; RAM must stay below 4 GiB), EXTRA (more CLI options),
 # KERNEL (a prebuilt unkernel.wasm bundle, for a checkout that has not
-# built the kernel) and KW_CLI (default: node js/cli.ts when the checkout
-# has node_modules, else npx -y unkernel, which needs only Node 24).
+# built the kernel), ADB_PORT (default 5555: the host's 127.0.0.1 port
+# bridged to adbd on the guest's vsock 5555, for `adb connect
+# 127.0.0.1:5555`; 0 for none) and KW_CLI (default: node js/cli.ts, which
+# runs without node_modules on Node 23.6 or later; else npx -y unkernel).
 # Exit 0 when every milestone was seen.
 set -uo pipefail
 
@@ -58,9 +60,11 @@ if command -v cpio >/dev/null && ! cpio -it <"$out/initrd.cpio" 2>/dev/null | gr
 fi
 
 cmdline="console=hvc0 rdinit=/init androidboot.hardware=kw androidboot.selinux=permissive androidboot.console=hvc0 printk.devkmsg=on"
+node_strips_types() { node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 23 || (a === 23 && b >= 6) ? 0 : 1)' 2>/dev/null; }
 if [ -n "${KW_CLI:-}" ]; then cli=($KW_CLI)
-elif [ -d node_modules ]; then cli=(node js/cli.ts)
+elif [ -d node_modules ] || node_strips_types; then cli=(node js/cli.ts)
 else cli=(npx -y unkernel@latest); fi
+fwd=(); [ "${ADB_PORT:-5555}" != 0 ] && fwd=(--forward "${ADB_PORT:-5555}:vsock:5555")
 # npx inside this checkout would pick the local package (no bin), so run the
 # CLI from the log directory; every path below is absolute
 clidir=$PWD; [ "${cli[0]}" = npx ] && clidir=$out
@@ -68,7 +72,7 @@ kernel=(); [ -n "${KERNEL:-}" ] && kernel=(--kernel "$(realpath "$KERNEL")")
 (cd "$clidir" && exec "${cli[@]}" "${kernel[@]}" --initrd "$out/initrd.cpio" \
 	--disk "$out/system.raw:ro" --disk "$out/vendor.raw:ro" --disk "$data" \
 	--append "$cmdline" --mem "${MEM:-3072}" --cpus "${CPUS:-2}" \
-	--timeout "$timeout" ${EXTRA:-}) >"$out/console.log" 2>&1 </dev/null
+	--timeout "$timeout" "${fwd[@]}" ${EXTRA:-}) >"$out/console.log" 2>&1 </dev/null
 rc=$?
 
 fails=0
