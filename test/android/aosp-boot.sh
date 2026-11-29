@@ -26,22 +26,36 @@ out=$(realpath "$out")
 for f in system.img vendor.img userdata.img ramdisk.img vendor_ramdisk.img; do
 	[ -s "$p/$f" ] || { echo "missing $p/$f" >&2; exit 2; }
 done
-# Sparse images (magic 3aff26ed) have to be expanded for kwblk
+# Sparse images (magic 0xed26ff3a) have to be expanded for kwblk
+sparse() { [ "$(od -An -tx4 -N4 "$1" | tr -d ' ')" = ed26ff3a ]; }
 data="$out/userdata.raw"
-if [ "$(od -An -tx4 -N4 "$p/userdata.img" | tr -d ' ')" = 3aff26ed ]; then
+if sparse "$p/userdata.img"; then
 	simg2img "$p/userdata.img" "$data" || exit 1
 else
 	cp --sparse=always "$p/userdata.img" "$data"
 fi
 for f in system vendor; do
-	if [ "$(od -An -tx4 -N4 "$p/$f.img" | tr -d ' ')" = 3aff26ed ]; then
+	if sparse "$p/$f.img"; then
 		simg2img "$p/$f.img" "$out/$f.raw" || exit 1
 	else
 		ln -sf "$(realpath "$p/$f.img")" "$out/$f.raw"
 	fi
 done
-# Both ramdisks as one initrd: the kernel unpacks concatenated archives in order
-cat "$p/ramdisk.img" "$p/vendor_ramdisk.img" >"$out/initrd.cpio.gz"
+# Both ramdisks as one initrd, the generic one first. AOSP may compress them
+# with lz4 (legacy format, which the kernel doesn't read: RD_LZ4 is off), so
+# unpack each to plain cpio and join those.
+: >"$out/initrd.cpio"
+for f in ramdisk vendor_ramdisk; do
+	case "$(od -An -tx1 -N4 "$p/$f.img" | tr -d ' ')" in
+	1f8b*) gzip -dc "$p/$f.img" ;;
+	02214c18|04224d18) lz4 -dc "$p/$f.img" ;;
+	303730*) cat "$p/$f.img" ;;
+	*) echo "$f.img: unknown format $(od -An -tx1 -N4 "$p/$f.img")" >&2; exit 2 ;;
+	esac >>"$out/initrd.cpio" || { echo "$f.img: unpack failed" >&2; exit 1; }
+done
+if command -v cpio >/dev/null && ! cpio -it <"$out/initrd.cpio" 2>/dev/null | grep -qx init; then
+	echo "warning: no /init in the generic ramdisk" >&2
+fi
 
 cmdline="console=hvc0 rdinit=/init androidboot.hardware=kw androidboot.selinux=permissive androidboot.console=hvc0 printk.devkmsg=on"
 if [ -n "${KW_CLI:-}" ]; then cli=($KW_CLI)
@@ -51,7 +65,7 @@ else cli=(npx -y unkernel@latest); fi
 # CLI from the log directory; every path below is absolute
 clidir=$PWD; [ "${cli[0]}" = npx ] && clidir=$out
 kernel=(); [ -n "${KERNEL:-}" ] && kernel=(--kernel "$(realpath "$KERNEL")")
-(cd "$clidir" && exec "${cli[@]}" "${kernel[@]}" --initrd "$out/initrd.cpio.gz" \
+(cd "$clidir" && exec "${cli[@]}" "${kernel[@]}" --initrd "$out/initrd.cpio" \
 	--disk "$out/system.raw:ro" --disk "$out/vendor.raw:ro" --disk "$data" \
 	--append "$cmdline" --mem "${MEM:-3072}" --cpus "${CPUS:-2}" \
 	--timeout "$timeout" ${EXTRA:-}) >"$out/console.log" 2>&1 </dev/null
