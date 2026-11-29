@@ -37,7 +37,7 @@ servicemanager, logd and adbd. adbd listens on vsock port 5555.
 - `armv8-a` with a generic CPU: kwemu has no LSE atomics, PAC, BTI or SVE.
 - No kernel, bootloader, recovery, AVB or modules: unkernel's CLI is the
   bootloader and the kernel is the wasm build.
-- erofs (lz4hc) for system and vendor, ext4 for userdata, flat partitions.
+- erofs (uncompressed) for system and vendor, ext4 for userdata, flat partitions.
   dm-linear is in the kernel for dynamic partitions later.
 - Full dexpreopt with the `speed` filter, `ro.hw_timeout_multiplier=20`,
   and ART's userfaultfd GC off.
