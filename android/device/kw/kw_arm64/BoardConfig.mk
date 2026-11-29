@@ -27,8 +27,10 @@ BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 0x04000000
 TARGET_USERIMAGES_SPARSE_EXT_DISABLED := true
 TARGET_USERIMAGES_SPARSE_EROFS_DISABLED := true
 BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := erofs
-# AOSP's mkfs.erofs has no zstd; the kernel reads lz4 (EROFS_FS_ZIP)
-BOARD_EROFS_COMPRESSOR := lz4hc
+# Uncompressed erofs for now. AOSP's mkfs.erofs has no zstd, and unkernel
+# can't read lz4: erofs maps scattered output pages with vm_map_ram, which
+# VMALLOC_FLAT can't do (.agents/kernel/config.md). Leaving
+# BOARD_EROFS_COMPRESSOR unset passes no -z to mkfs.erofs.
 BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := erofs
 TARGET_COPY_OUT_VENDOR := vendor
 BOARD_USES_PRODUCTIMAGE := false
