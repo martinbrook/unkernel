@@ -182,6 +182,10 @@ a patch re-export.
   VMALLOC_FLAT the ring buffer is one contiguous block whose kernel
   producers pad to the end instead of wrapping (patch 0074, kernel/bpf/
   ringbuf.c; test/android/bpf-ringbuf-test.c).
+- No double-word cmpxchg (cmpxchg16b) and no NMIs: kmalloc_nolock()
+  would fail for every cache, so without HAVE_NMI it takes the normal
+  GFP_NOWAIT path (patch 0076, mm/slub.c). BPF local storage
+  (sk_storage, netd) depends on it; test/android/bpf-sockopt-test.c.
   There is no `VMAP_STACK` and no stack guard; per-cpu memory is
   `percpu-km`. Kernel stacks are 16 KiB shadow stacks; overflow is not
   detected.
