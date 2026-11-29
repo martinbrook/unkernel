@@ -16,7 +16,8 @@
  * [sigpage] (its two instructions), a read() interrupted without
  * SA_RESTART (EINTR) and restarted with it, fork by clone(SIGCHLD) with the
  * child's x0 = 0 and wait4's status, and clone(CLONE_SETTLS) setting the
- * thread's TPIDR_EL0 with CLONE_CHILD_CLEARTID.
+ * thread's TPIDR_EL0 with CLONE_CHILD_CLEARTID, and loads and stores through
+ * tagged pointers (top-byte-ignore).
  *
  * Build and run (kernel.md, Kernel tests):
  *   zig cc -target aarch64-linux-none -nostdlib -ffreestanding -static -O2 \
@@ -257,6 +258,30 @@ static void tests(const struct entry_regs *entry, const char *self, char **envp)
 	check(sys(NR_personality, 8 /* PER_LINUX32 */) == -22 && sys(NR_personality, 0xffffffff) == 0,
 	      "personality(PER_LINUX32) = -EINVAL");
 	check(sys(NR_mmap, 0, 4096, 3, 0x22, -1, 1) == -22, "mmap with an unaligned offset: -EINVAL");
+
+	/* Top-byte-ignore (TBI0): loads and stores ignore bits 63:56, as on
+	 * every arm64 CPU (Scudo writes chunk headers through tag 2). Enough
+	 * iterations to run the loop in the JIT too; then a remapped page must
+	 * not be reached through a stale TLB entry of a tagged address. */
+	{
+		u64 *p = (u64 *)sys(NR_mmap, 0, 8192, 3, 0x22, -1, 0);
+		volatile u64 *t = (volatile u64 *)((u64)p | 0x5aUL << 56);
+		volatile unsigned char *edge = (volatile unsigned char *)((u64)p | 0x02UL << 56) + 4093;
+		int ok = (long)p > 0;
+		for (int i = 0; ok && i < 200000; i++) {
+			t[i & 511] = i;
+			ok = p[i & 511] == (u64)i && t[i & 511] == (u64)i;
+		}
+		*(volatile u64 *)edge = 0x1122334455667788UL; /* straddles the two pages */
+		ok = ok && ((unsigned char *)p)[4093] == 0x88 && ((unsigned char *)p)[4100] == 0x11;
+		sys(NR_munmap, p, 8192);
+		u64 *q = (u64 *)sys(NR_mmap, p, 8192, 3, 0x32, -1, 0); /* MAP_FIXED */
+		ok = ok && q == p && t[7] == 0;
+		t[7] = 42;
+		ok = ok && q[7] == 42;
+		sys(NR_munmap, p, 8192);
+		check(ok, "tagged pointers: loads and stores ignore the top byte (also after a remap)");
+	}
 
 	/* signal frame + sigreturn, with our own SA_RESTORER */
 	struct ksa sa = { handler, SA_SIGINFO | SA_RESTORER, my_restorer, 0 };

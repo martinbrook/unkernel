@@ -48,6 +48,11 @@ block is shaped is the ISA's (a64/tier.md).
   guest ISA) straight out of linear memory and caches fully permitted
   translations in TLBs inside kw_cpu. It never writes PTEs (A = 0, or D =
   0 on a store, raises KW_EV_FAULT), so the kernel flushes on downgrades.
+  Data accesses ignore the top byte (TBI0): `translate` walks with the
+  untagged address and fills the TLB under the tagged vpn, so the fast
+  paths and the JIT need no masking. A tag lives in vpn bits 44-51, above
+  the index bits, so every tag of a page uses the page's slot and
+  `flushRange` clears it by comparing without those bits.
 - **Memory fast path.** One compare per access: the entry holds `tag =
   vpn` and `add = host - va`, and the tag is compared against the vpn of
   the access's last byte, so page-straddling accesses take the slow path
