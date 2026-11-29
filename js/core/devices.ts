@@ -31,7 +31,7 @@
 //          caller's thread: in worker mode the worker's NetStack passes the
 //          tunnel's packets to the owner, net-tunnel.ts RemoteTunnel)
 
-import { BaseDisk, CowDisk, F_RO, HttpBase, type BlockDevice, type CowDiskStats } from "./block.ts";
+import { BaseDisk, CowDisk, F_RO, HttpBase, type BlockDevice, type CowDiskStats, type HttpBaseStats } from "./block.ts";
 import { OpfsDisk, type OpfsDiskStats } from "./opfs-disk.ts";
 import { BootError } from "./load.ts";
 import { NetStack, type NetBackend, type NetTunnel } from "./net.ts";
@@ -342,6 +342,8 @@ export interface DiskState {
 	extents?: number;
 	storedBytes?: number;
 	opfs?: OpfsDiskStats;
+	/** A read-only disk over HTTP (BaseDisk on an HttpBase): what it fetched. */
+	http?: HttpBaseStats;
 }
 
 /** A snapshot of disk `d` (structured-cloneable). */
@@ -376,6 +378,6 @@ export function diskState(d: BlockDevice, index: number, kind: string): DiskStat
 		}
 		if (d.notice) s.notice = d.notice;
 		s.cow = { ...d.stats };
-	}
+	} else if (d instanceof BaseDisk && d.stats) s.http = { ...d.stats };
 	return s;
 }

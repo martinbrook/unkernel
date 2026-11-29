@@ -48,9 +48,10 @@
 // Runtime settings (environment variables of the built Node server):
 //   PORT, HOST (NITRO_PORT, NITRO_HOST)  where it listens (default: port 3000, all interfaces)
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -58,7 +59,7 @@ import { defineConfig, type Plugin } from "vite";
 import { nitro } from "nitro/vite";
 import { pageSource, servedName } from "./scripts/kernel.ts";
 import { kernelPlugin } from "./scripts/kernel-plugin.ts";
-import { IMMUTABLE } from "./server/range.ts";
+import { IMMUTABLE, distroReply } from "./server/range.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -179,7 +180,7 @@ export default defineConfig({
 	// the pages' bundles are a part of it).
 	environments: {
 		client: { build: { license: { fileName: BUNDLED_LICENSES } } },
-		pages: { consumer: "client", build: { rollupOptions: { input: { profile: path.join(import.meta.dirname, "profile.html"), "smp-probe": path.join(import.meta.dirname, "smp-probe.html"), "jit-probe": path.join(import.meta.dirname, "jit-probe.html") } } } },
+		pages: { consumer: "client", build: { rollupOptions: { input: { profile: path.join(import.meta.dirname, "profile.html"), "smp-probe": path.join(import.meta.dirname, "smp-probe.html"), "jit-probe": path.join(import.meta.dirname, "jit-probe.html"), android: path.join(import.meta.dirname, "android.html") } } } },
 	},
 	// The SDK's worker mode (?worker=1): js/web/worker.ts starts a module worker.
 	worker: { format: "es" },
@@ -197,6 +198,13 @@ export default defineConfig({
 		// src/config.ts's distros; the dev server's /distros/, /_gl/ and /_vk/.
 		kernelPlugin(),
 		{
+			// /android/<file>: the files android.html boots, from KW_ANDROID_DIR.
+			name: "unkernel:android",
+			configureServer(server) {
+				server.middlewares.use(serveAndroid);
+			},
+		},
+		{
 			// Files in public/ are answered by Nitro's dev handler, with neither
 			// server.headers above nor the route rules below. Set the isolation
 			// headers first, so a document there is
@@ -212,13 +220,13 @@ export default defineConfig({
 		},
 		{
 			// Nitro's dev renderer answers every page with index.html: profile.html,
-			// smp-probe.html and jit-probe.html here (a build emits them as pages of their own,
+			// smp-probe.html, jit-probe.html and android.html here (a build emits them as pages of their own,
 			// build.rollupOptions above).
 			name: "unkernel:profile-page",
 			configureServer(server) {
 				server.middlewares.use((req, res, next) => {
 					const url = (req.url ?? "").split("?")[0]!;
-					if (url !== "/profile.html" && url !== "/smp-probe.html" && url !== "/jit-probe.html") return next();
+					if (url !== "/profile.html" && url !== "/smp-probe.html" && url !== "/jit-probe.html" && url !== "/android.html") return next();
 					readFile(path.join(import.meta.dirname, url.slice(1)), "utf8")
 						.then((html) => server.transformIndexHtml(url, html))
 						.then((html) => {
@@ -346,4 +354,36 @@ async function vercelImmutable(file: string): Promise<void> {
 	});
 	await writeFile(file, `${JSON.stringify(config, null, 2)}\n`);
 	console.log(`[kernel] ${path.relative(process.cwd(), file)}: /distros/ files immutable (hit phase)`);
+}
+
+/** The names /android/ serves: a disk image, a cpio or a kernel bundle, no path. */
+const ANDROID_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:raw|img|cpio|wasm)$/;
+
+/**
+ * The dev server's /android/<file>: what android.html boots (system.raw,
+ * vendor.raw, initrd.cpio and a kernel bundle, e.g. the directory
+ * test/android/aosp-boot.sh leaves, KW_AOSP_LOG, with the bundle copied or
+ * linked in), from the directory KW_ANDROID_DIR names. Answered like an
+ * image (server/range.ts's distroReply(): one range per request,
+ * uncompressed, a strong ETag from size and mtime, the isolation headers);
+ * a .wasm as application/wasm. 404 without KW_ANDROID_DIR.
+ */
+function serveAndroid(req: IncomingMessage, res: ServerResponse, next: () => void): void {
+	const url = (req.url ?? "").split("?")[0]!;
+	if (!url.startsWith("/android/")) return next();
+	let name = url.slice("/android/".length);
+	try { name = decodeURIComponent(name); } catch {}
+	const dir = process.env.KW_ANDROID_DIR;
+	const file = dir && ANDROID_FILE_RE.test(name) ? path.join(path.resolve(dir), name) : null;
+	const r = distroReply(file, name, req.method ?? "GET", (h) => {
+		const v = req.headers[h];
+		return Array.isArray(v) ? v.join(", ") : v;
+	}, dir ? `no ${name} in KW_ANDROID_DIR (${dir})` : "no KW_ANDROID_DIR on this dev server", ANDROID_FILE_RE);
+	if (r.status < 300 && name.endsWith(".wasm")) r.headers["content-type"] = "application/wasm";
+	res.writeHead(r.status, r.headers);
+	if (typeof r.body === "string") return void res.end(r.body);
+	if (!r.body) return void res.end();
+	const stream = createReadStream(r.body.file, { start: r.body.start, end: r.body.end });
+	stream.on("error", () => res.destroy());
+	stream.pipe(res);
 }
