@@ -22,7 +22,10 @@ BOARD_RAMDISK_USE_LZ4 := false
 BOARD_BOOTIMAGE_PARTITION_SIZE := 0x04000000
 BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 0x04000000
 
-# Flat partitions first; dynamic partitions (dm-linear) later
+# Flat partitions first; dynamic partitions (dm-linear) later. Raw images,
+# not sparse ones: kwblk serves the files as they are
+TARGET_USERIMAGES_SPARSE_EXT_DISABLED := true
+TARGET_USERIMAGES_SPARSE_EROFS_DISABLED := true
 BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := erofs
 # AOSP's mkfs.erofs has no zstd; the kernel reads lz4 (EROFS_FS_ZIP)
 BOARD_EROFS_COMPRESSOR := lz4hc
