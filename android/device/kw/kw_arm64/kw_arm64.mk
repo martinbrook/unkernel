@@ -11,6 +11,14 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_ramdisk.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base_vendor.mk)
 $(call inherit-product, device/kw/kw_arm64/device.mk)
 
+# ART without the userfaultfd GC (dalvik.vm.enable_uffd_gc=false, device.mk):
+# the boot image is then built for the CC collector, with read barriers, as
+# the runtime runs; else zygote rejects boot.art (read barrier state
+# mismatch) and recompiles it at every start. Set here, after the inherits:
+# generic_system.mk's ART config sets it first, and for a single-value
+# product variable the first inherited value wins over device.mk's.
+PRODUCT_ENABLE_UFFD_GC := false
+
 PRODUCT_NAME := kw_arm64
 PRODUCT_DEVICE := kw_arm64
 PRODUCT_BRAND := unkernel
