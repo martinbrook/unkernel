@@ -21,6 +21,7 @@
 	button { font: inherit; padding: .35rem .9rem; background: #222; color: #fff; border: 1px solid #555; border-radius: 4px; cursor: pointer; margin: .25rem .5rem .25rem 0; }
 	button:disabled { opacity: .5; cursor: default; }
 	pre { white-space: pre-wrap; word-break: break-word; background: #111; padding: .6rem; border-radius: 4px; margin: .5rem 0; }
+	#screen { display: block; max-width: 100%; max-height: 80vh; margin: .5rem 0; background: #111; border-radius: 4px; }
 	#term { height: 32rem; background: #111; border-radius: 4px; padding: .3rem; }
 	#stats { white-space: pre; overflow-x: auto; }
 	#log { max-height: 12rem; overflow: auto; color: #999; }
@@ -32,11 +33,12 @@
 <body>
 <main>
 	<h1>unkernel: Android (kw_arm64, headless)</h1>
-	<p class="dim">The console (hvc0) of an AOSP build: system and vendor over HTTP (/android/, the dev server's KW_ANDROID_DIR), userdata in IndexedDB. Options: ?kernel=NAME.wasm (default kernel.wasm), ?mem=MiB (1024), ?cpus=N (2). <a href="/">the page</a></p>
+	<p class="dim">The console (hvc0) of an AOSP build: system and vendor over HTTP (/android/, the dev server's KW_ANDROID_DIR), userdata in IndexedDB. Options: ?kernel=NAME.wasm (default kernel.wasm), ?mem=MiB (1024), ?cpus=N (2), ?gpu=0 (no virtio-gpu and guest GL), ?display=WxH (720x1280). <a href="/">the page</a></p>
 	<pre id="warn"></pre>
 	<button id="boot">Boot</button><button id="reset">Reset userdata</button>
 	<span id="status" class="dim">idle</span>
 	<div id="term"></div>
+	<canvas id="screen" width="720" height="1280"></canvas>
 	<pre id="stats" class="dim"></pre>
 	<pre id="log"></pre>
 </main>
