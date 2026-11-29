@@ -46,3 +46,7 @@ BOARD_USERDATAIMAGE_PARTITION_SIZE := 4294967296
 BOARD_AVB_ENABLE := false
 
 BOARD_SEPOLICY_DIRS += device/kw/kw_arm64/sepolicy
+
+# The device VINTF manifest; without it servicemanager reads no vendor HAL
+# fragments (KeyMint)
+DEVICE_MANIFEST_FILE := device/kw/kw_arm64/manifest.xml
