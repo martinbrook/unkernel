@@ -1,0 +1,74 @@
+From e38ea54922ce602cdcfb4c2aacd93a3602a9a8c7 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sun, 29 Nov 2026 15:14:27 +0000
+Subject: [PATCH] fs: don't reset PID 1's fs_struct while its threads still
+ share it
+
+validate_fs_switch() resets userspace_init_fs to nullfs when PID 1
+stops sharing it, through unshare(CLONE_FS) or unshare(CLONE_NEWNS).
+But other threads of PID 1 created with CLONE_FS still use that
+fs_struct as their own current->fs. After the reset none of them can
+resolve a path: every open() returns -ENOENT.
+
+Android's init does this: its main thread unshares the mount namespace
+(SetupMountNamespaces) while the property service thread keeps
+running. The thread then can't open /sys/fs/selinux/access, every
+property set with a new context fails libselinux's check, and ueventd's
+ro.cold_boot_done is refused, so boot hangs.
+
+Skip the reset while another thread of PID 1 still has the old
+fs_struct. It isn't stale for them; it's their working state.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ fs/fs_struct.c | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/fs/fs_struct.c b/fs/fs_struct.c
+index 34699f3b6f8..d78d36f0c6c 100644
+--- a/fs/fs_struct.c
++++ b/fs/fs_struct.c
+@@ -183,6 +183,22 @@ EXPORT_SYMBOL_GPL(unshare_fs_struct);
+  * lookups after this point will fail. Every usermodehelper call will
+  * fail. Tough luck but let's be kind and emit a warning to userspace.
+  */
++static bool fs_shared_by_thread_group(struct fs_struct *fs)
++{
++	struct task_struct *t;
++	bool shared = false;
++
++	rcu_read_lock();
++	for_each_thread(current, t) {
++		if (t != current && READ_ONCE(t->fs) == fs) {
++			shared = true;
++			break;
++		}
++	}
++	rcu_read_unlock();
++	return shared;
++}
++
+ static inline void validate_fs_switch(struct fs_struct *old_fs)
+ {
+ 	might_sleep();
+@@ -192,6 +208,15 @@ static inline void validate_fs_switch(struct fs_struct *old_fs)
+ 	/* @old_fs may be dangling but for comparison it's fine */
+ 	if (old_fs != userspace_init_fs)
+ 		return;
++	/*
++	 * Other threads of PID 1 still use @old_fs (they share it through
++	 * CLONE_FS), so it isn't stale for them. Resetting it to nullfs
++	 * would leave those threads unable to resolve any path. Android's
++	 * init unshares the mount namespace on its main thread while its
++	 * property service thread keeps working in the old one.
++	 */
++	if (fs_shared_by_thread_group(old_fs))
++		return;
+ 	pr_warn("VFS: Pid 1 stopped sharing filesystem state\n");
+ 	set_fs_root(userspace_init_fs, &init_fs.root);
+ 	set_fs_pwd(userspace_init_fs, &init_fs.root);
+-- 
+2.43.0
+

@@ -396,6 +396,12 @@ MTE, PAC, BTI, GCS or POE.
   a tag-2 pointer, so Android's init needs it. Instruction fetch is not
   tagged. There is no tagged address ABI (`PR_SET_TAGGED_ADDR_CTRL` fails),
   so syscalls take untagged pointers and bionic leaves its heap untagged.
+- PID 1's fs_struct: Linux 7.x resets the one PID 1 shares with kthreads
+  (`userspace_init_fs`) to nullfs when PID 1 stops sharing it, which
+  also broke PID 1's own CLONE_FS threads (every path lookup -ENOENT).
+  Android's init unshares the mount namespace on its main thread while
+  the property service thread runs, so patch 0071 skips the reset while
+  another thread of PID 1 still has it; abitest checks it.
 - New code: user space makes it visible with DC CVAU and IC IVAU (CTR_EL0
   has IDC = DIC = 0); there is no cache-flush syscall. IC IVAU on one CPU
   is seen by every CPU (smp.md, MM).
