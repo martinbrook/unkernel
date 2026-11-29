@@ -1,0 +1,41 @@
+From 6c68966034e83dfe3a60ce3ee629163246cd75a9 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sun, 29 Nov 2026 14:17:58 +0000
+Subject: [PATCH] wasm: kw_defconfig: cgroup v1 blkio and cpuset for Android
+
+Android's init mounts blkio, cpu and cpuset as cgroup v1 hierarchies
+(libprocessgroup's cgroups.json); without them SetupCgroups fails and no
+service can get a process group. BLK_CGROUP gives blkio; CPUSETS_V1, in
+kw_smp.config as CPUSETS needs SMP, gives the v1 cpuset hierarchy.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ arch/wasm/configs/kw_defconfig  | 2 ++
+ arch/wasm/configs/kw_smp.config | 2 ++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index 11a75f59fe6..48b02e52401 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -338,3 +338,5 @@ CONFIG_QUOTA=y
+ CONFIG_QFMT_V2=y
+ CONFIG_QUOTACTL=y
+ CONFIG_BOOT_CONFIG=y
++# Android: init mounts blkio as a cgroup v1 hierarchy (cgroups.json)
++CONFIG_BLK_CGROUP=y
+diff --git a/arch/wasm/configs/kw_smp.config b/arch/wasm/configs/kw_smp.config
+index 87f067d8ab2..81700b0c788 100644
+--- a/arch/wasm/configs/kw_smp.config
++++ b/arch/wasm/configs/kw_smp.config
+@@ -3,3 +3,5 @@
+ CONFIG_SMP=y
+ CONFIG_NR_CPUS=16
+ CONFIG_CPUSETS=y
++# Android mounts cpuset as a cgroup v1 hierarchy (cgroups.json)
++CONFIG_CPUSETS_V1=y
+-- 
+2.43.0
+

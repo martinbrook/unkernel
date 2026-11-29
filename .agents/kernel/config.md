@@ -116,6 +116,11 @@
   (2026-11-28). /proc/bootconfig exists and /proc/crypto lists the
   algorithms. What is still off against android-base.config, and why, is
   in [android-base-gaps.md](android-base-gaps.md).
+- Android: BLK_CGROUP, and CPUSETS_V1 in kw_smp.config, because Android's
+  init mounts blkio, cpu and cpuset as cgroup v1 hierarchies
+  (cgroups.json): +47 KB lowered (11,730,079 to 11,776,903 bytes), +16 KB
+  gzip, 4 KiB of RAM, no new imports; the SMP kernel +62 KB (2026-11-29).
+  The UP kernel has no cpuset, so Android needs `--cpus 2` or more.
 - KUNIT_DEFAULT_ENABLED is off: built-in KUnit suites run only with
   `kunit.enable=1` (about 7 s of boot for binder_alloc on the UP kernel).
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
