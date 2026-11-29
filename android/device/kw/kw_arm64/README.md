@@ -34,6 +34,24 @@ servicemanager, logd and adbd. adbd listens on vsock port 5555, and the
 script bridges it to the host's 127.0.0.1:5555 (`--forward 5555:vsock:5555`,
 ADB_PORT to change it), so `adb connect 127.0.0.1:5555` then `adb shell`.
 
+### In a browser
+
+`web/android.html` boots the same build headless to its console (hvc0) in
+the browser. The dev server serves the files from `KW_ANDROID_DIR` under
+/android/ with Range support: `system.raw`, `vendor.raw` and `initrd.cpio`
+(the directory the script leaves, `/tmp/kw-aosp` by default) and the kernel
+bundle as `kernel.wasm` (copied or linked in; `?kernel=NAME.wasm` picks
+another):
+
+    ln -s <unkernel-android.wasm> /tmp/kw-aosp/kernel.wasm
+    cd web && KW_ANDROID_DIR=/tmp/kw-aosp pnpm dev
+    # open http://localhost:8080/android.html?boot=1
+
+system and vendor are read lazily (about 165 MiB fetched by the time the
+console's shell prompt shows); userdata is a blank 4 GiB disk in
+IndexedDB, which Android formats on the first boot. `?mem=` and `?cpus=`
+default to 1024 and 2.
+
 ## Choices
 
 - `armv8-a` with a generic CPU: kwemu has no LSE atomics, PAC, BTI or SVE.

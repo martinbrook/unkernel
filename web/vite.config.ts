@@ -185,7 +185,7 @@ export default defineConfig({
 	// the pages' bundles are a part of it).
 	environments: {
 		client: { build: { license: { fileName: BUNDLED_LICENSES } } },
-		pages: { consumer: "client", build: { rollupOptions: { input: { profile: path.join(import.meta.dirname, "profile.html"), "smp-probe": path.join(import.meta.dirname, "smp-probe.html") } } } },
+		pages: { consumer: "client", build: { rollupOptions: { input: { profile: path.join(import.meta.dirname, "profile.html"), "smp-probe": path.join(import.meta.dirname, "smp-probe.html"), android: path.join(import.meta.dirname, "android.html") } } } },
 	},
 	// The SDK's worker mode (?worker=1): js/web/worker.ts starts a module worker.
 	worker: { format: "es" },
@@ -204,6 +204,8 @@ export default defineConfig({
 				server.middlewares.use(serveDistros);
 				// /_gl/virgl.mjs and virgl.wasm as they are (Vite's transform would rewrite the module), and /_vk/kwvk-naga.wasm.
 				server.middlewares.use(serveGl);
+				// /android/<file>: the files android.html boots, from KW_ANDROID_DIR.
+				server.middlewares.use(serveAndroid);
 				// A new base bundle (kernel/build.sh base): split it again. A rebuilt
 				// image (kernel/build.sh distro): the list is read again on the next
 				// page load.
@@ -301,14 +303,14 @@ export default defineConfig({
 			},
 		},
 		{
-			// Nitro's dev renderer answers every page with index.html: profile.html
-			// and smp-probe.html here (a build emits them as pages of their own,
+			// Nitro's dev renderer answers every page with index.html: profile.html,
+			// smp-probe.html and android.html here (a build emits them as pages of their own,
 			// build.rollupOptions above).
 			name: "unkernel:profile-page",
 			configureServer(server) {
 				server.middlewares.use((req, res, next) => {
 					const url = (req.url ?? "").split("?")[0]!;
-					if (url !== "/profile.html" && url !== "/smp-probe.html") return next();
+					if (url !== "/profile.html" && url !== "/smp-probe.html" && url !== "/android.html") return next();
 					readFile(path.join(import.meta.dirname, url.slice(1)), "utf8")
 						.then((html) => server.transformIndexHtml(url, html))
 						.then((html) => {
@@ -503,4 +505,36 @@ function serveDistros(req: IncomingMessage, res: ServerResponse, next: () => voi
 		res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
 		res.end(`${(e as Error).message}\n`);
 	});
+}
+
+/** The names /android/ serves: a disk image, a cpio or a kernel bundle, no path. */
+const ANDROID_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:raw|img|cpio|wasm)$/;
+
+/**
+ * The dev server's /android/<file>: what android.html boots (system.raw,
+ * vendor.raw, initrd.cpio and a kernel bundle, e.g. the directory
+ * test/android/aosp-boot.sh leaves, KW_AOSP_LOG, with the bundle copied or
+ * linked in), from the directory KW_ANDROID_DIR names. Answered like an
+ * image (server/range.ts's distroReply(): one range per request,
+ * uncompressed, a strong ETag from size and mtime, the isolation headers);
+ * a .wasm as application/wasm. 404 without KW_ANDROID_DIR.
+ */
+function serveAndroid(req: IncomingMessage, res: ServerResponse, next: () => void): void {
+	const url = (req.url ?? "").split("?")[0]!;
+	if (!url.startsWith("/android/")) return next();
+	let name = url.slice("/android/".length);
+	try { name = decodeURIComponent(name); } catch {}
+	const dir = process.env.KW_ANDROID_DIR;
+	const file = dir && ANDROID_FILE_RE.test(name) ? path.join(path.resolve(dir), name) : null;
+	const r = distroReply(file, name, req.method ?? "GET", (h) => {
+		const v = req.headers[h];
+		return Array.isArray(v) ? v.join(", ") : v;
+	}, dir ? `no ${name} in KW_ANDROID_DIR (${dir})` : "no KW_ANDROID_DIR on this dev server", ANDROID_FILE_RE);
+	if (r.status < 300 && name.endsWith(".wasm")) r.headers["content-type"] = "application/wasm";
+	res.writeHead(r.status, r.headers);
+	if (typeof r.body === "string") return void res.end(r.body);
+	if (!r.body) return void res.end();
+	const stream = createReadStream(r.body.file, { start: r.body.start, end: r.body.end });
+	stream.on("error", () => res.destroy());
+	stream.pipe(res);
 }

@@ -26,7 +26,7 @@
 //          CLI's default) or "wisp" (a Wisp server; everywhere, with
 //          `routes` answered by fetch(), net-fetch.ts)
 
-import { BaseDisk, CowDisk, F_RO, HttpBase, type BlockDevice, type CowDiskStats } from "./block.ts";
+import { BaseDisk, CowDisk, F_RO, HttpBase, type BlockDevice, type CowDiskStats, type HttpBaseStats } from "./block.ts";
 import { BootError } from "./load.ts";
 import { NetStack, type NetBackend } from "./net.ts";
 import { fetchRoutes } from "./net-fetch.ts";
@@ -238,6 +238,8 @@ export interface DiskState {
 	/** CowDisk: saves no longer reach the store (detached before an import or reset). */
 	detached?: boolean;
 	cow?: CowDiskStats;
+	/** A read-only disk over HTTP (BaseDisk on an HttpBase): what it fetched. */
+	http?: HttpBaseStats;
 }
 
 /** A snapshot of disk `d` (structured-cloneable). */
@@ -258,6 +260,6 @@ export function diskState(d: BlockDevice, index: number, kind: string): DiskStat
 		}
 		if (d.notice) s.notice = d.notice;
 		s.cow = { ...d.stats };
-	}
+	} else if (d instanceof BaseDisk && d.stats) s.http = { ...d.stats };
 	return s;
 }
