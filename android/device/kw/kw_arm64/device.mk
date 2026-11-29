@@ -8,10 +8,12 @@ PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
 # The kernel is built outside AOSP, so OTA packages carry no kernel info
 PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
 
-# fstab goes in the vendor ramdisk for first-stage mount, and in vendor
+# fstab goes in the vendor ramdisk for first-stage mount (both where init
+# looks after switching to /first_stage_ramdisk and at its root), and in vendor
 # for second stage
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/fstab.kw:$(TARGET_COPY_OUT_VENDOR_RAMDISK)/first_stage_ramdisk/fstab.kw \
+    $(DEVICE_PATH)/fstab.kw:$(TARGET_COPY_OUT_VENDOR_RAMDISK)/fstab.kw \
     $(DEVICE_PATH)/fstab.kw:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.kw \
     $(DEVICE_PATH)/init.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.kw.rc \
     $(DEVICE_PATH)/ueventd.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
