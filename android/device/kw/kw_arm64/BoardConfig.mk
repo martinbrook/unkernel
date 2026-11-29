@@ -24,7 +24,8 @@ BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 0x04000000
 
 # Flat partitions first; dynamic partitions (dm-linear) later
 BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := erofs
-BOARD_EROFS_COMPRESSOR := zstd
+# AOSP's mkfs.erofs has no zstd; the kernel reads lz4 (EROFS_FS_ZIP)
+BOARD_EROFS_COMPRESSOR := lz4hc
 BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := erofs
 TARGET_COPY_OUT_VENDOR := vendor
 BOARD_USES_PRODUCTIMAGE := false
