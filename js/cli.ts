@@ -55,7 +55,7 @@ const USAGE = `Usage: unkernel [kernel.wasm | --kernel kernel.wasm] [--distro al
        [--tailscale-hostname NAME] [--tailscale-accept-routes] [--tailscale-rewrite]
        [--tailscale-exit-node NAME]
        [--sound | --sound-wav FILE] [--sound-in | --sound-in-wav FILE] [--camera[=h264]] [--no-vsock] [--shm] [--serial] [--bluetooth] [--usb] [--worker[=shared|messages]] [--cpus N]
-       [--mount HOSTDIR:GUESTPATH[:ro]]... [--forward HOSTPORT:GUESTPORT]... [--wasi]
+       [--mount HOSTDIR:GUESTPATH[:ro]]... [--forward HOSTPORT:[vsock:]GUESTPORT]... [--wasi]
        [--restore FILE]
 
 With no arguments it boots Alpine on the bundled kernel, interactive on this
@@ -242,7 +242,9 @@ connects each connection to the guest's 127.0.0.1:GUESTPORT (repeatable), e.g.
 --forward 8000:80 for a web server in the guest: through kwtty over vsock (the
 SDK's vm.connect()), not the network, so it works with --no-net too, and it
 needs vsock. Half-closes pass through; a refused guest port resets the host
-connection.
+connection. --forward HOSTPORT:vsock:PORT connects to the guest's vsock PORT
+directly instead, for a guest without kwtty: --forward 5555:vsock:5555 for
+Android's adbd (adb connect 127.0.0.1:5555).
 
 --wasi (prototype) runs the guest's WASI programs (wasm32-wasi .wasm files,
 preview 1 or 0, executable, run by path; wasi-threads too) on this host's
@@ -617,17 +619,18 @@ if (Object.keys(mounts).length && flag("no-vsock")) {
 	process.exit(1);
 }
 
-// --forward HOSTPORT:GUESTPORT (repeatable): host 127.0.0.1:HOSTPORT to the guest's 127.0.0.1:GUESTPORT.
-const forwards: Array<{ host: number; guest: number }> = [];
+// --forward HOSTPORT:GUESTPORT (repeatable): host 127.0.0.1:HOSTPORT to the guest's 127.0.0.1:GUESTPORT;
+// HOSTPORT:vsock:PORT to the guest's vsock PORT instead (no kwtty, e.g. Android's adbd).
+const forwards: Array<{ host: number; guest: number; vsock: boolean }> = [];
 for (const [i, a] of args.entries()) {
 	if (a !== "--forward") continue;
-	const m = /^(\d+):(\d+)$/.exec(args[i + 1] ?? "");
-	const host = Number(m?.[1]), guest = Number(m?.[2]);
-	if (!m || host < 1 || host > 65535 || guest < 1 || guest > 65535) {
-		process.stderr.write(`[host] --forward HOSTPORT:GUESTPORT (ports 1 to 65535), not ${JSON.stringify(args[i + 1] ?? "")}\n`);
+	const m = /^(\d+):(vsock:)?(\d+)$/.exec(args[i + 1] ?? "");
+	const host = Number(m?.[1]), guest = Number(m?.[3]);
+	if (!m || host < 1 || host > 65535 || guest < 1 || guest > (m[2] ? 0xffffffff : 65535)) {
+		process.stderr.write(`[host] --forward HOSTPORT:GUESTPORT or HOSTPORT:vsock:PORT (ports 1 to 65535), not ${JSON.stringify(args[i + 1] ?? "")}\n`);
 		process.exit(1);
 	}
-	forwards.push({ host, guest });
+	forwards.push({ host, guest, vsock: !!m[2] });
 }
 if (flag("wasi") && flag("no-vsock")) {
 	process.stderr.write("[host] --wasi needs vsock (kwwasi connects over it); drop --no-vsock\n");
@@ -645,7 +648,7 @@ const booted = new Promise<KernelHandle>((r) => (vmReady = r));
 // Listen before booting, so a taken port fails at once; connections wait for the kernel.
 const servers: Server[] = [];
 for (const f of forwards) {
-	const server = createServer({ allowHalfOpen: true, pauseOnConnect: true }, (sock) => void forward(sock, f.guest));
+	const server = createServer({ allowHalfOpen: true, pauseOnConnect: true }, (sock) => void forward(sock, f.guest, f.vsock));
 	try {
 		await new Promise<void>((resolve, reject) => {
 			server.once("error", reject);
@@ -658,16 +661,17 @@ for (const f of forwards) {
 	server.on("error", (e) => log(`[host] forward ${f.host}: ${e.message}`));
 	server.unref(); // the kernel keeps the process alive, not the listener
 	servers.push(server);
-	log(`[host] forwarding 127.0.0.1:${f.host} to the guest's 127.0.0.1:${f.guest}`);
+	log(`[host] forwarding 127.0.0.1:${f.host} to the guest's ${f.vsock ? "vsock port " : "127.0.0.1:"}${f.guest}`);
 }
 
 // One forwarded connection: vm.connect(), then bytes both ways, with
 // half-closes passed on (the guest's kwtty does the same on its side).
-async function forward(sock: Socket, guestPort: number): Promise<void> {
+async function forward(sock: Socket, guestPort: number, raw: boolean): Promise<void> {
 	sock.on("error", () => {}); // reported as 'close'; the guest side is reset below
 	let gs;
 	try {
-		gs = await (await booted).connect(guestPort);
+		const k = await booted;
+		gs = raw ? await k.vsock!.connect(guestPort) : await k.connect(guestPort);
 	} catch (e) {
 		log(`[host] forward to guest port ${guestPort}: ${(e as Error).message}`);
 		sock.resetAndDestroy();
@@ -677,7 +681,7 @@ async function forward(sock: Socket, guestPort: number): Promise<void> {
 	const reader = gs.readable.getReader();
 	sock.on("close", (hadError) => {
 		if (hadError) writer.abort().catch(() => {});
-		else void gs.close().catch(() => {});
+		else void Promise.resolve(gs.close()).catch(() => {});
 	});
 	// Host to guest; EOF is a half-close.
 	sock.on("data", (chunk: Buffer) => {

@@ -30,7 +30,9 @@ It joins `ramdisk.img` and `vendor_ramdisk.img` into one initrd
 with `simg2img`, boots with system, vendor and userdata on `wda`, `wdb`
 and `wdc` (the order `fstab.kw` expects), and reports which milestones
 reached the console: first-stage init, second-stage init, SELinux,
-servicemanager, logd and adbd. adbd listens on vsock port 5555.
+servicemanager, logd and adbd. adbd listens on vsock port 5555, and the
+script bridges it to the host's 127.0.0.1:5555 (`--forward 5555:vsock:5555`,
+ADB_PORT to change it), so `adb connect 127.0.0.1:5555` then `adb shell`.
 
 ## Choices
 
