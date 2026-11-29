@@ -12,10 +12,16 @@
 // The console is a wterm; the stats show what each disk fetched or holds and
 // when the shell's prompt first showed. window.android has them, and the
 // console's tail, for tests.
+// The screen (?gpu=1, the default; ?gpu=0 for none): a virtio-gpu device
+// with guest GL (createKernel's gpu and gl), so the guest gets /dev/dri/card0
+// and renderD128 with virgl 3D on this page's WebGL2 (.agents/gl.md, The DRM
+// path), for Mesa's virgl driver, minigbm and the composer; ?display=WxH
+// (720x1280) is the scanout's size. The canvas shows the scanout: a GL
+// client's frame from the renderer (gl.gpu.drawFrame()), else the 2D frame.
 import "@wterm/dom/src/terminal.css";
 import { WTerm } from "@wterm/dom";
 import { TERM_OPTIONS } from "./wterms.ts";
-import { checkSupport, createKernel, kwsparseHeader, resetDataDisk, type DiskState } from "./sdk.ts";
+import { checkSupport, createKernel, glUrl, kwsparseHeader, resetDataDisk, type DiskState } from "./sdk.ts";
 import type { WorkerKernel } from "../../js/core/worker-host.ts";
 
 const CMDLINE = "console=hvc0 rdinit=/init androidboot.hardware=kw androidboot.selinux=permissive androidboot.console=hvc0 printk.devkmsg=on";
@@ -28,6 +34,8 @@ const params = new URLSearchParams(location.search);
 const num = (k: string, d: number) => { const v = Number(params.get(k)); return Number.isFinite(v) && v > 0 ? v : d; };
 const kernelName = params.get("kernel") ?? "kernel.wasm";
 const memoryMiB = num("mem", 1024), cpus = num("cpus", 2);
+const gpu = params.get("gpu") !== "0";
+const [dispW, dispH] = (/^(\d+)x(\d+)$/.exec(params.get("display") ?? "") ?? [, "720", "1280"]).slice(1).map(Number) as [number, number];
 const url = (name: string) => new URL(`/android/${name}`, location.href).href;
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -40,7 +48,7 @@ const log = (m: string) => {
 };
 
 /** What the page knows of the run, for a look in the console or a test. */
-const state: { t0: number; shellMs?: number; exited?: string; disks: readonly DiskState[]; vm?: WorkerKernel; output: string } = { t0: 0, disks: [], output: "" };
+const state: { t0: number; shellMs?: number; exited?: string; disks: readonly DiskState[]; vm?: WorkerKernel; output: string; frames: number } = { t0: 0, disks: [], output: "", frames: 0 };
 (globalThis as unknown as { android: typeof state }).android = state;
 
 const term = new WTerm($("term"), {
@@ -62,6 +70,34 @@ function onOutput(bytes: Uint8Array) {
 	}
 }
 
+/** Paint the scanout into #screen once per animation frame while the kernel runs. */
+function paintScreen(vm: WorkerKernel) {
+	const c = $("screen") as HTMLCanvasElement;
+	c.width = dispW;
+	c.height = dispH;
+	const ctx = c.getContext("2d")!;
+	let image: ImageData | undefined, shown = -1, glForce = true;
+	const paint = () => {
+		if (state.exited) return;
+		const g = vm.gl?.gpu?.drawFrame(ctx, glForce);
+		if (g !== undefined && g !== null) {
+			if (g) { glForce = false; state.frames++; }
+		} else if (vm.frameSeq !== shown) {
+			const f = vm.frame();
+			if (f) {
+				if (c.width !== f.width || c.height !== f.height) { c.width = f.width; c.height = f.height; }
+				if (image?.width !== f.width || image.height !== f.height) image = new ImageData(f.width, f.height);
+				image.data.set(f.data);
+				ctx.putImageData(image, 0, 0);
+				shown = vm.frameSeq;
+				state.frames++;
+			}
+		} else vm.requestFrame();
+		requestAnimationFrame(paint);
+	};
+	requestAnimationFrame(paint);
+}
+
 const mib = (n: number) => `${(n / 1048576).toFixed(1)} MiB`;
 const DISK_NAMES = ["wda system", "wdb vendor", "wdc userdata"];
 function showStats() {
@@ -75,6 +111,8 @@ function showStats() {
 	});
 	const fetched = disks.reduce((n, d) => n + (d.http?.bytes ?? 0), 0);
 	const t = state.t0 ? `${((performance.now() - state.t0) / 1000).toFixed(1)} s` : "-";
+	const vm = state.vm, gs = vm?.gl?.gpu?.stats;
+	if (gpu) lines.push(`screen ${dispW}x${dispH}; ${state.frames} frames shown${gs ? `; virgl ${gs.commands} commands, ${gs.presents} presents, ${gs.errors} errors${gs.lastError ? ` (last: ${gs.lastError})` : ""}` : glUrl ? "; virgl not loaded yet" : "; this build has no virgl renderer"}`);
 	lines.unshift(`kernel ${kernelName}, ${memoryMiB} MiB, ${cpus} CPU(s); running ${t}; shell ${state.shellMs === undefined ? "not yet" : `after ${(state.shellMs / 1000).toFixed(1)} s`}; fetched ${mib(fetched)} from the disks`);
 	$("stats").textContent = lines.join("\n");
 }
@@ -96,6 +134,7 @@ async function boot() {
 			memoryMiB,
 			cpus,
 			worker: true,
+			...(gpu ? { gpu: true, gl: true, display: { width: dispW, height: dispH } } : {}),
 			disks: [
 				{ kind: "http", url: url("system.raw"), readOnly: true, prefetch: false },
 				{ kind: "http", url: url("vendor.raw"), readOnly: true, prefetch: false },
@@ -106,6 +145,7 @@ async function boot() {
 			log,
 			onDiskError: (i, e) => log(`disk ${i}: ${(e as Error)?.message ?? e}`),
 		});
+		if (gpu) paintScreen(vm);
 		const r = await vm.exited;
 		state.exited = r.reason;
 		status(`exited: ${r.reason}`);
