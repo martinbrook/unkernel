@@ -24,7 +24,7 @@ off for CTS.
 
 | Option | Reason |
 | --- | --- |
-| BPF_JIT, BPF_JIT_ALWAYS_ON | no BPF JIT for wasm; the interpreter runs every program |
+| BPF_JIT_ALWAYS_ON | no BPF JIT for wasm; the interpreter runs every program. BPF_JIT itself is on since patch 0072, for its sysctls only (config.md) |
 | PREEMPT | arch/wasm selects ARCH_NO_PREEMPT (tasks are JSPI stacks) |
 | STRICT_KERNEL_RWX, STRICT_MODULE_RWX | kernel code is wasm, not in linear memory, so there is nothing to protect |
 | STACKPROTECTOR, STACKPROTECTOR_STRONG | arch/wasm doesn't select HAVE_STACKPROTECTOR |

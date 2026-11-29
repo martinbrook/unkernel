@@ -83,6 +83,15 @@
   KB (2026-11-28). `test/android/bpf-cgroup-test.c` (a cgroup_skb egress
   counter in an array map, attached to a cgroup v2 directory, pinned in
   bpffs) passes on 1 and 2 CPUs.
+- Android: BPF_JIT, with arch/wasm selecting HAVE_EBPF_JIT but no JIT
+  (patch 0072): only for the `net.core.bpf_jit_*` sysctls, which
+  bpfloader opens. `bpf_int_jit_compile()` is the generic stub, so
+  programs stay on the interpreter even with bpf_jit_enable=1; never set
+  BPF_JIT_ALWAYS_ON, which removes the interpreter. EXECMEM comes with
+  it (asm-generic text-patching.h, a NULL `__get_vm_area_node()` in
+  vmalloc-flat). +47 KB lowered (11,776,976 to 11,824,547), +17 KB gzip,
+  no new imports (2026-11-29). bpf-cgroup-test passes with
+  bpf_jit_enable=1 on 2 CPUs.
 - Android: MEMCG, CGROUP_SCHED (FAIR_GROUP_SCHED), CGROUP_CPUACCT,
   CGROUP_FREEZER, and CPUSETS in kw_smp.config (it depends on SMP): +127
   KB lowered, +41 KB gzip, no new imports, but 4.2 MiB of RAM on a 2 GiB

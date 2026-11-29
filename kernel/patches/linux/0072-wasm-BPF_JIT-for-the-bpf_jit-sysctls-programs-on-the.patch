@@ -1,0 +1,95 @@
+From db9b8d3dafcada8a2c699e4c5905809c8d9b3e0a Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sun, 29 Nov 2026 15:57:44 +0000
+Subject: [PATCH] wasm: BPF_JIT for the bpf_jit sysctls, programs on the
+ interpreter
+
+Android's bpfloader opens net.core.bpf_jit_enable and bpf_jit_kallsyms
+and fails without them; they exist only with BPF_JIT and HAVE_EBPF_JIT.
+There's no eBPF JIT for wasm: arch/wasm selects HAVE_EBPF_JIT without
+one, so bpf_int_jit_compile() is the generic __weak stub and every
+program stays on the interpreter. BPF_JIT_ALWAYS_ON stays off, since it
+would remove the interpreter.
+
+BPF_JIT selects EXECMEM: asm/text-patching.h comes from asm-generic, and
+VMALLOC_FLAT gains a __get_vm_area_node() that returns NULL (no vmap
+areas), whose only caller, execmem_vmap(), is for alloc_tag with modules.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ arch/wasm/Kconfig              |  5 +++++
+ arch/wasm/configs/kw_defconfig |  2 ++
+ arch/wasm/include/asm/Kbuild   |  1 +
+ mm/vmalloc-flat.c              | 13 +++++++++++++
+ 4 files changed, 21 insertions(+)
+
+diff --git a/arch/wasm/Kconfig b/arch/wasm/Kconfig
+index ec1eda88f04..b684715d98b 100644
+--- a/arch/wasm/Kconfig
++++ b/arch/wasm/Kconfig
+@@ -21,6 +21,11 @@ config WASM
+ 	select CLONE_BACKWARDS
+ 	# seccomp filters see AUDIT_ARCH_AARCH64 and arm64's syscall numbers.
+ 	select HAVE_ARCH_SECCOMP_FILTER
++	# No eBPF JIT: bpf_int_jit_compile() is the generic __weak one, which
++	# leaves every program on the interpreter. Selected so BPF_JIT can be
++	# on for its sysctls (net.core.bpf_jit_enable, bpf_jit_kallsyms),
++	# which Android's bpfloader opens. Never with BPF_JIT_ALWAYS_ON.
++	select HAVE_EBPF_JIT
+ 	# ptrace's regsets (arm64's), PTRACE_GET_SYSCALL_INFO, /proc/PID/syscall
+ 	select HAVE_ARCH_TRACEHOOK
+ 	select HAVE_VIRT_CPU_ACCOUNTING_GEN
+diff --git a/arch/wasm/configs/kw_defconfig b/arch/wasm/configs/kw_defconfig
+index 48b02e52401..d83927d8dc6 100644
+--- a/arch/wasm/configs/kw_defconfig
++++ b/arch/wasm/configs/kw_defconfig
+@@ -200,6 +200,8 @@ CONFIG_LSM="selinux"
+ # Android: eBPF on the interpreter (no BPF JIT on wasm), for netd, bpfloader and the cgroup hooks
+ CONFIG_BPF_SYSCALL=y
+ CONFIG_CGROUP_BPF=y
++# Only for the net.core.bpf_jit_* sysctls bpfloader needs: programs still run on the interpreter
++CONFIG_BPF_JIT=y
+ # Android: cgroup controllers that init's task profiles, lmkd and the app freezer use
+ CONFIG_MEMCG=y
+ CONFIG_CGROUP_FREEZER=y
+diff --git a/arch/wasm/include/asm/Kbuild b/arch/wasm/include/asm/Kbuild
+index 1c911ed7fc0..b3e4e85dcf7 100644
+--- a/arch/wasm/include/asm/Kbuild
++++ b/arch/wasm/include/asm/Kbuild
+@@ -6,6 +6,7 @@ generic-y += extable.h
+ generic-y += kvm_para.h
+ generic-y += qrwlock.h
+ generic-y += spinlock_types.h
++generic-y += text-patching.h
+ generic-y += tlb.h
+ generic-y += user.h
+ generic-y += vmlinux.lds.h
+diff --git a/mm/vmalloc-flat.c b/mm/vmalloc-flat.c
+index 9602f9b2153..4475fbcf879 100644
+--- a/mm/vmalloc-flat.c
++++ b/mm/vmalloc-flat.c
+@@ -289,6 +289,19 @@ struct vm_struct *find_vm_area(const void *addr)
+ 	return NULL;
+ }
+ 
++/*
++ * No vmap areas: everything is directly mapped. execmem_vmap() (EXECMEM,
++ * which BPF_JIT selects) calls this; its only user is alloc_tag with
++ * MODULES, so nothing gets here, and NULL is its failure.
++ */
++struct vm_struct *__get_vm_area_node(unsigned long size,
++		unsigned long align, unsigned long shift, unsigned long flags,
++		unsigned long start, unsigned long end, int node,
++		gfp_t gfp_mask, const void *caller)
++{
++	return NULL;
++}
++
+ void __init vmalloc_init(void)
+ {
+ }
+-- 
+2.43.0
+
