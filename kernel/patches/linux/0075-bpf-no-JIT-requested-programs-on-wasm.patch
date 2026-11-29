@@ -1,0 +1,47 @@
+From 763d393960d74fb1f5d604f29e5145cb161d43f2 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sun, 29 Nov 2026 17:23:56 +0000
+Subject: [PATCH] bpf: no JIT-requested programs on wasm
+
+arch/wasm selects HAVE_EBPF_JIT only for the bpf_jit_* sysctls (it has
+no JIT). With bpf_jit_enable=1, as Android's bpfloader sets it, every
+new program was jit_requested, so the verifier applied its JIT-only
+rewrites: map ops such as htab's lookup called directly. The
+interpreter makes those calls through the 5-argument helper type, and
+wasm's call_indirect traps on the signature mismatch ("null function or
+function signature mismatch" in ___bpf_prog_run), which killed the
+kernel on netd's first socket().
+
+bpf_jit_is_ebpf() is false on wasm, so ebpf_jit_enabled() is too and
+programs are never jit_requested; the sysctls stay.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ include/linux/filter.h | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/include/linux/filter.h b/include/linux/filter.h
+index 39decde7fc7..6d206897681 100644
+--- a/include/linux/filter.h
++++ b/include/linux/filter.h
+@@ -1432,7 +1432,14 @@ static inline void bpf_jit_dump(unsigned int flen, unsigned int proglen,
+ 
+ static inline bool bpf_jit_is_ebpf(void)
+ {
+-# ifdef CONFIG_HAVE_EBPF_JIT
++	/*
++	 * arch/wasm selects HAVE_EBPF_JIT only for the bpf_jit_* sysctls and
++	 * has no JIT. A program must never be jit_requested there: the
++	 * verifier would then call map ops and other kernel functions
++	 * directly, which the interpreter does through the 5-argument helper
++	 * type, and wasm's call_indirect traps on the mismatch.
++	 */
++# if defined(CONFIG_HAVE_EBPF_JIT) && !defined(CONFIG_WASM)
+ 	return true;
+ # else
+ 	return false;
+-- 
+2.43.0
+

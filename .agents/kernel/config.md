@@ -91,7 +91,11 @@
   it (asm-generic text-patching.h, a NULL `__get_vm_area_node()` in
   vmalloc-flat). +47 KB lowered (11,776,976 to 11,824,547), +17 KB gzip,
   no new imports (2026-11-29). bpf-cgroup-test passes with
-  bpf_jit_enable=1 on 2 CPUs.
+  bpf_jit_enable=1 on 2 CPUs. `bpf_jit_is_ebpf()` is false on wasm
+  (patch 0075), so no program is ever jit_requested: otherwise the
+  verifier's JIT-only rewrites call map ops directly, and the
+  interpreter's call through the 5-argument helper type traps in wasm
+  (signature mismatch). test/android/bpf-helper-test.c covers it.
 - arch/wasm selects HAVE_EFFICIENT_UNALIGNED_ACCESS (patch 0073): wasm
   loads and stores work at any address (only atomics trap unaligned).
   The BPF verifier then allows unaligned packet access as on arm64, which
