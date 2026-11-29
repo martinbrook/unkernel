@@ -3,6 +3,6 @@
 #   --disk vendor.img:ro  -> wdb
 #   --disk userdata.img   -> wdc
 #<src>          <mnt_point>  <type>  <mnt_flags>                       <fs_mgr_flags>
-/dev/block/wda  /            erofs   ro                                wait,first_stage_mount
+/dev/block/wda  /system      erofs   ro                                wait,first_stage_mount
 /dev/block/wdb  /vendor      erofs   ro                                wait,first_stage_mount
 /dev/block/wdc  /data        ext4    noatime,nosuid,nodev,errors=panic wait,check,quota,formattable
