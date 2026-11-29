@@ -29,8 +29,9 @@ TARGET_USERIMAGES_SPARSE_EROFS_DISABLED := true
 BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := erofs
 # Uncompressed erofs for now. AOSP's mkfs.erofs has no zstd, and unkernel
 # can't read lz4: erofs maps scattered output pages with vm_map_ram, which
-# VMALLOC_FLAT can't do (.agents/kernel/config.md). Leaving
-# BOARD_EROFS_COMPRESSOR unset passes no -z to mkfs.erofs.
+# VMALLOC_FLAT can't do (.agents/kernel/config.md). Unset, the build
+# defaults to lz4hc; "none" makes build_image pass no -z to mkfs.erofs.
+BOARD_EROFS_COMPRESSOR := none
 BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := erofs
 TARGET_COPY_OUT_VENDOR := vendor
 BOARD_USES_PRODUCTIMAGE := false
