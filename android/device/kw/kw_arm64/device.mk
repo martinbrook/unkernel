@@ -18,6 +18,21 @@ PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/init.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.kw.rc \
     $(DEVICE_PATH)/ueventd.kw.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
+# APEX payloads uncompressed too (apexer defaults to lz4hc): unkernel can't
+# read lz4 erofs (BoardConfig.mk)
+PRODUCT_DEFAULT_APEX_PAYLOAD_EROFS_COMPRESSOR := none
+# Plain .apex, not .capex. With apexd.config.compressed_apex=false (and no
+# /metadata) init keeps one mount namespace. Kernels before patch 0071 left
+# init's other threads with no root after its unshare(CLONE_NEWNS), so every
+# property set failed its SELinux check. It also spares apexd decompressing
+# into /data.
+PRODUCT_COMPRESSED_APEX := false
+
+# Software KeyMint (no TEE): keystore2 aborts without a KeyMint HAL
+PRODUCT_PACKAGES += \
+    android.hardware.security.keymint-service.nonsecure \
+    android.hardware.hardware_keystore.xml
+
 # kwemu is a slow software CPU
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hw_timeout_multiplier=20 \
