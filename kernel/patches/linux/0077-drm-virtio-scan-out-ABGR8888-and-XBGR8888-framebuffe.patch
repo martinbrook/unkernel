@@ -1,0 +1,81 @@
+From daa1c95858f1faf877f7be06c6c125f2fab71ee3 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Mon, 30 Nov 2026 00:31:14 +0000
+Subject: [PATCH] drm/virtio: scan out ABGR8888 and XBGR8888 framebuffers on
+ wasm
+
+Android's composers put SurfaceFlinger's client target on the primary
+plane as it is: RGBA_8888, DRM_FORMAT_ABGR8888 (or RGBX_8888,
+XBGR8888). virtio_gpu's framebuffer_create takes only the host-order
+XRGB8888 and ARGB8888 and answers -ENOENT otherwise, so the ranchu
+composer's drmModeAddFB2 failed on every frame and nothing reached the
+screen. unkernel's device model takes any of virtio-gpu's 32-bit
+formats, and a 3D scanout is presented from the renderer's texture, so
+on wasm accept the two RGBA orders too: in framebuffer_create, in the
+primary plane's formats and in virtio_gpu_translate_format()
+(R8G8B8A8_UNORM, R8G8B8X8_UNORM). Cuttlefish carried an equivalent
+change out of tree.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ drivers/gpu/drm/virtio/virtgpu_display.c |  5 ++++-
+ drivers/gpu/drm/virtio/virtgpu_plane.c   | 18 ++++++++++++++++++
+ 2 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/virtio/virtgpu_display.c b/drivers/gpu/drm/virtio/virtgpu_display.c
+index a1a875a0c70..9725f79b594 100644
+--- a/drivers/gpu/drm/virtio/virtgpu_display.c
++++ b/drivers/gpu/drm/virtio/virtgpu_display.c
+@@ -326,7 +326,10 @@ virtio_gpu_user_framebuffer_create(struct drm_device *dev,
+ 	int ret;
+ 
+ 	if (mode_cmd->pixel_format != DRM_FORMAT_HOST_XRGB8888 &&
+-	    mode_cmd->pixel_format != DRM_FORMAT_HOST_ARGB8888)
++	    mode_cmd->pixel_format != DRM_FORMAT_HOST_ARGB8888 &&
++	    !(IS_ENABLED(CONFIG_WASM) &&
++	      (mode_cmd->pixel_format == DRM_FORMAT_ABGR8888 ||
++	       mode_cmd->pixel_format == DRM_FORMAT_XBGR8888)))
+ 		return ERR_PTR(-ENOENT);
+ 
+ 	/* lookup object associated with res handle */
+diff --git a/drivers/gpu/drm/virtio/virtgpu_plane.c b/drivers/gpu/drm/virtio/virtgpu_plane.c
+index aba94469ffd..94d7e0a2bd7 100644
+--- a/drivers/gpu/drm/virtio/virtgpu_plane.c
++++ b/drivers/gpu/drm/virtio/virtgpu_plane.c
+@@ -37,6 +37,16 @@
+ 
+ static const uint32_t virtio_gpu_formats[] = {
+ 	DRM_FORMAT_HOST_XRGB8888,
++#ifdef CONFIG_WASM
++	/*
++	 * unkernel: Android's composers scan out SurfaceFlinger's client
++	 * target as it is, RGBA_8888 (ABGR8888) or RGBX_8888 (XBGR8888); the
++	 * SDK's device model and virgl presentation take any 32-bit format
++	 * (js/core/virtio-gpu.ts). Cuttlefish carried the same out of tree.
++	 */
++	DRM_FORMAT_ABGR8888,
++	DRM_FORMAT_XBGR8888,
++#endif
+ };
+ 
+ static const uint32_t virtio_gpu_cursor_formats[] = {
+@@ -60,6 +70,14 @@ uint32_t virtio_gpu_translate_format(uint32_t drm_fourcc)
+ 	case DRM_FORMAT_BGRA8888:
+ 		format = VIRTIO_GPU_FORMAT_A8R8G8B8_UNORM;
+ 		break;
++#ifdef CONFIG_WASM
++	case DRM_FORMAT_ABGR8888:
++		format = VIRTIO_GPU_FORMAT_R8G8B8A8_UNORM;
++		break;
++	case DRM_FORMAT_XBGR8888:
++		format = VIRTIO_GPU_FORMAT_R8G8B8X8_UNORM;
++		break;
++#endif
+ 	default:
+ 		/*
+ 		 * This should not happen, we handle everything listed
+-- 
+2.43.0
+
