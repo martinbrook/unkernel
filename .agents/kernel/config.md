@@ -139,6 +139,10 @@
   (cgroups.json): +47 KB lowered (11,730,079 to 11,776,903 bytes), +16 KB
   gzip, 4 KiB of RAM, no new imports; the SMP kernel +62 KB (2026-11-29).
   The UP kernel has no cpuset, so Android needs `--cpus 2` or more.
+- IKCONFIG and IKCONFIG_PROC are on (/proc/config.gz, about 12 KiB):
+  Android's framework aborts without it (Debug.isVmapStack(), key
+  layouts). Upstream's asm block with `.incbin` crashes clang on wasm, so
+  patch 0079 builds the data as a C array (`config_data.gz.inc`).
 - KUNIT_DEFAULT_ENABLED is off: built-in KUnit suites run only with
   `kunit.enable=1` (about 7 s of boot for binder_alloc on the UP kernel).
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own
@@ -150,7 +154,6 @@
 - Upstream: no netfilter, BPF_SYSCALL, IPV6 or device-mapper (all on in
   the fork's Android config). KEYS, modules, swap and kallsyms are off. SECCOMP and SECCOMP_FILTER are on (filters run on the BPF
   interpreter; syscalls a filter always allows skip it).
-- IKCONFIG/IKCONFIG_PROC: clang crashes on `kernel/configs.o`.
 
 Measured 2026-11-14, one per build (base `vmlinux32.wasm` 6.83 MB raw,
 2.21 MB gzip -9; RAM from the boot "Memory:" line); remeasure if the tree

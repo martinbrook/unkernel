@@ -50,7 +50,7 @@ Not in upstream Linux 7.3, so there's nothing to turn on.
 | Option | Reason |
 | --- | --- |
 | USB_SUPPORT, USB, USB_GADGET, USB_CONFIGFS, _F_FS, _F_MIDI | no USB; adbd runs over TCP |
-| HID_GENERIC, HIDRAW, UHID, HID_PLAYSTATION, PLAYSTATION_FF, HID_SONY, SONY_FF, INPUT_JOYSTICK, JOYSTICK_XPAD | no USB or Bluetooth input; input comes from the browser (Phase 4) |
+| HID_GENERIC, HIDRAW, UHID, HID_PLAYSTATION, PLAYSTATION_FF, HID_SONY, SONY_FF, INPUT_JOYSTICK, JOYSTICK_XPAD | no USB or Bluetooth input; input comes from the browser (Phase 5) |
 | CPU_FREQ, CPU_FREQ_STAT | kwemu runs at host speed; there's no frequency to scale |
 | RTC_CLASS | no RTC device; time comes from the host clock. Watch for: the `*_ALARM` clocks need an RTC, so AlarmManager may need a fallback (Phase 3) |
 | SUSPEND, PM_WAKELOCKS | no suspend; parking and snapshots take its place. The suspend HAL will need a stub (Phase 3) |
@@ -71,7 +71,7 @@ file-based encryption).
 | PROFILING | nothing in the stack uses it |
 | RD_LZ4 | the Phase 3 ramdisk can be gzip (RD_GZIP is on) |
 | STAGING | only held ashmem, which is gone |
-| TRACE_GPU_MEM | GPU memory tracepoint; with graphics (Phase 4) |
+| TRACE_GPU_MEM | GPU memory tracepoint; with graphics (Phase 5) |
 
 ## Optional Phase 2 items
 
