@@ -8,12 +8,14 @@ space on kwemu's ARMv8.0 CPU.
 On kernel bundle 0080, in a browser with virtio-gpu and guest GL (see Run):
 
 - init, SELinux (permissive), servicemanager, logd and adbd come up (Phase 3).
-- zygote and system_server start (Phase 4), and system_server stays up
-  through systemReady, starting SystemUI and the home activity.
-- SurfaceFlinger renders through Mesa's virgl driver to the page's WebGL2,
-  and the boot animation shows on the page's canvas (Phase 5).
-- Not yet: `sys.boot_completed`. After 25 minutes the boot animation is
-  still up, with nothing crashing.
+- zygote and system_server start and stay up (Phase 4).
+- SurfaceFlinger renders through Mesa's virgl driver to the page's WebGL2
+  (Phase 5).
+- `sys.boot_completed=1` after about 7 to 8 minutes on 4 CPUs, and
+  Launcher3's home screen shows on the page's canvas and stays there, with
+  SystemUI's status bar. Seen in headless Chromium (software GL) and in
+  Chrome on a laptop with 8 CPUs and a real GPU.
+- Not yet: touch and keys from the page.
 
 ## Build (on a machine with about 400 GB free and 64 GB RAM)
 
@@ -102,10 +104,30 @@ Android formats on the first boot.
   but only creates the modules the policy file lists, and audioserver
   waits for every declared one.
 - ModuleMetadata, which ActivityManager needs at systemReady.
+- The handheld apps (SystemUI, Launcher3QuickStep, Settings and the rest
+  of `aosp_arm64`'s set): `kw_arm64.mk` inherits `handheld_system_ext.mk`,
+  `telephony_system_ext.mk` and `aosp_product.mk` after
+  `generic_system.mk`. Without them there's no home activity and the boot
+  animation never exits.
+- The phone heap config `phone-xhdpi-1024-dalvik-heap.mk` (heapsize 256m,
+  growth limit 96m). With no `dalvik.vm.heap*` properties ART defaults to
+  16 MB, and SystemUI and system_server run out of memory.
+- `handheld_core_hardware.xml` in vendor permissions, for the phone feature
+  set: the app widget service only starts with `android.software.app_widgets`,
+  and Launcher3 crashes without it.
+- `ro.lockscreen.disable.default=true`: no keyguard. With the lock screen up
+  and no touch input yet, the keyguard turns the display off about 10 s
+  after each wake.
 
 ## Known gaps
 
-- `sys.boot_completed` isn't reached yet (see Status).
+- No touch or key input from the page yet. The screen turns off after
+  Android's screen-off timeout; `cmd input keyevent KEYCODE_WAKEUP` at the
+  console wakes it, and `settings put system screen_off_timeout 2147483647`
+  keeps it on.
+- `input` and `svc` abort in the console shell (no BOOTCLASSPATH in its
+  environment); use the `cmd` forms.
+- com.android.bluetooth crash-loops: there's no Bluetooth HAL.
 - The platform bpfloader still fails on timeInState, dmabufIter,
   fuseMedia, bpfLockContention and memevents. Nothing crashes on them yet.
 - netd: no `xt_quota2`.
