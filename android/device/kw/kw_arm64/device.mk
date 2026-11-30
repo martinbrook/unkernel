@@ -22,11 +22,40 @@ PRODUCT_COPY_FILES += \
 # read lz4 erofs (BoardConfig.mk)
 PRODUCT_DEFAULT_APEX_PAYLOAD_EROFS_COMPRESSOR := none
 # Plain .apex, not .capex. With apexd.config.compressed_apex=false (and no
-# /metadata) init keeps one mount namespace. Kernels before patch 0071 left
-# init's other threads with no root after its unshare(CLONE_NEWNS), so every
-# property set failed its SELinux check. It also spares apexd decompressing
-# into /data.
+# /metadata) init keeps one mount namespace: its unshare(CLONE_NEWNS) for a
+# second one leaves init's other threads with no root on unkernel, so the
+# property service can't open /sys/fs/selinux/access and every property set
+# fails its SELinux check. It also spares apexd decompressing into /data.
 PRODUCT_COMPRESSED_APEX := false
+
+# Stub HALs system_server needs to boot: health (BatteryService), power
+# (HintManagerService)
+PRODUCT_PACKAGES += \
+    android.hardware.health-service.example \
+    android.hardware.power-service.example
+
+# Module metadata (com.android.modulemetadata, config_defaultModuleMetadataProvider):
+# without it ModuleInfoProvider never loads and ActivityManagerService's
+# systemReady dies in getInstalledModules
+PRODUCT_PACKAGES += ModuleMetadata
+
+# Audio: AOSP's default AIDL audio HAL (core and effects, as Cuttlefish's
+# com.android.hardware.audio), else audioserver crashes at start and
+# system_server's soundtrigger middleware aborts waiting for it
+PRODUCT_PACKAGES += \
+    com.android.hardware.audio \
+    audio_effects_config.xml
+$(call soong_config_set_bool,hardware_interfaces_audio,use_default_audio_effects_config,true)
+# Audio policy: Cuttlefish's configuration and AOSP's included files
+# (r_submix, Bluetooth, volumes, ...); without it audioserver's
+# AudioPolicyService never comes up. The Bluetooth module must be in it: the
+# audio HAL APEX declares IModule/bluetooth in VINTF but registers only the
+# modules this file lists, and audioserver waits for every declared one
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
+    $(DEVICE_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
+    $(DEVICE_PATH)/audio/bluetooth_with_le_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_with_le_audio_policy_configuration_7_0.xml
+$(call inherit-product, frameworks/av/services/audiopolicy/audio_policy_config_vendor_1.mk)
 
 # Software KeyMint (no TEE): keystore2 aborts without a KeyMint HAL
 PRODUCT_PACKAGES += \
@@ -36,12 +65,32 @@ PRODUCT_PACKAGES += \
 # kwemu is a slow software CPU
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hw_timeout_multiplier=20 \
-    dalvik.vm.enable_uffd_gc=false \
-    ro.hardware.egl=swiftshader
+    dalvik.vm.enable_uffd_gc=false
+
+# Graphics: Mesa's virgl gallium driver on unkernel's virtio-gpu (3D with
+# createKernel's gl and gpu options in a browser), minigbm and the ranchu
+# composer in DRM client mode, as Cuttlefish's drm_virgl. Mesa is the sdv
+# prebuilt (20.3.4; AOSP's external/mesa3d no longer builds GL), in a Soong
+# namespace of its own; libdrm's vendor variant comes with it.
+PRODUCT_SOONG_NAMESPACES += device/google/sdv/prebuilts
+# the ranchu composer (device/generic/goldfish/hals/hwc3)
+PRODUCT_SOONG_NAMESPACES += device/generic/goldfish
+PRODUCT_PACKAGES += \
+    libGLES_mesa \
+    android.hardware.graphics.allocator-service.minigbm \
+    mapper.minigbm \
+    com.android.hardware.graphics.composer.ranchu
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.hardware.egl=mesa \
+    ro.hardware.gralloc=minigbm \
+    ro.hardware.hwcomposer=ranchu \
+    ro.vendor.hwcomposer.mode=client \
+    ro.vendor.hwcomposer.display_finder_mode=drm \
+    ro.opengles.version=196608 \
+    ro.sf.lcd_density=240
 
 # unkernel has no /dev/ashmem (upstream Linux dropped ashmem in 5.18): shared
-# memory regions (libcutils ashmem_create_region) use memfd instead; without
-# it system_server dies at start ("Failed to create ashmem")
+# memory regions (libcutils ashmem_create_region) use memfd instead
 PRODUCT_SYSTEM_PROPERTIES += \
     sys.use_memfd=true
 

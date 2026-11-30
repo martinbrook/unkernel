@@ -45,7 +45,13 @@ BOARD_USERDATAIMAGE_PARTITION_SIZE := 4294967296
 # AVB off for now (no bootloader to verify anything)
 BOARD_AVB_ENABLE := false
 
+# A /metadata mount point in the root (create_root_structure.mk): init.kw.rc
+# mounts a tmpfs there, for aconfigd's flag storage (/metadata/aconfig)
+BOARD_USES_METADATA_PARTITION := true
+
 BOARD_SEPOLICY_DIRS += device/kw/kw_arm64/sepolicy
+# minigbm's (dontaudits for its debug property)
+BOARD_VENDOR_SEPOLICY_DIRS += external/minigbm/cros_gralloc/sepolicy
 
 # The device VINTF manifest; without it servicemanager reads no vendor HAL
 # fragments (KeyMint)
