@@ -143,6 +143,14 @@
   Android's framework aborts without it (Debug.isVmapStack(), key
   layouts). Upstream's asm block with `.incbin` crashes clang on wasm, so
   patch 0079 builds the data as a C array (`config_data.gz.inc`).
+- Tracing is on without a function tracer or kprobes (patch 0080): FTRACE
+  with ENABLE_DEFAULT_TRACERS (tracepoints, event tracing, tracefs),
+  PERF_EVENTS (software events and tracepoints, no PMU) and BPF_EVENTS,
+  whose kprobe-or-uprobe dependency is relaxed on wasm, so Android's
+  bpfloader can load tracepoint programs (gpuMem on TRACE_GPU_MEM's
+  gpu_mem_total, timeInState). Kernel stack traces are empty (the wasm stack
+  can't be walked). Cost (2026-11-30): `vmlinux32.wasm` 11.3 to 13.0 MiB,
+  about 1.3 MiB of RAM. Test: test/android/bpf-tracepoint-test.c.
 - KUNIT_DEFAULT_ENABLED is off: built-in KUnit suites run only with
   `kunit.enable=1` (about 7 s of boot for binder_alloc on the UP kernel).
 - `FRAME_WARN=3072`: clang's wasm backend gives each variadic call its own

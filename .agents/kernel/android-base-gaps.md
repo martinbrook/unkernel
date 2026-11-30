@@ -5,8 +5,9 @@ through 0069) against `android-base.config` from AOSP `kernel/configs`
 (Android 17, `c/android-6.12`, main at bd79f38685cf). The UP kernel differs
 only in the SMP-only options (CPUSETS).
 
-Before Phase 2 the diff had 184 differences. Now 203 of the 260 lines match
-and 57 differ. Every one of the 57 is listed here with its reason. Sizes and
+Before Phase 2 the diff had 184 differences. Now 206 of the 260 lines match
+and 54 differ (IKCONFIG, IKCONFIG_PROC and TRACE_GPU_MEM came on in Phase 4,
+patches 0079 and 0080). Every one of the 54 is listed here with its reason. Sizes and
 RAM for what Phase 2 turned on are in [config.md](config.md).
 
 ## Wanted off, kept on for Debian
@@ -29,7 +30,6 @@ off for CTS.
 | STRICT_KERNEL_RWX, STRICT_MODULE_RWX | kernel code is wasm, not in linear memory, so there is nothing to protect |
 | STACKPROTECTOR, STACKPROTECTOR_STRONG | arch/wasm doesn't select HAVE_STACKPROTECTOR |
 | MODULES, MODULE_UNLOAD, MODVERSIONS | unkernel has no loadable modules; the plan builds AOSP with none |
-| IKCONFIG, IKCONFIG_PROC | clang crashes on `kernel/configs.o` (config.md) |
 | NO_HZ | legacy alias; NO_HZ_IDLE is on, which is what it selects |
 
 ## Only in Android's kernels
@@ -71,7 +71,6 @@ file-based encryption).
 | PROFILING | nothing in the stack uses it |
 | RD_LZ4 | the Phase 3 ramdisk can be gzip (RD_GZIP is on) |
 | STAGING | only held ashmem, which is gone |
-| TRACE_GPU_MEM | GPU memory tracepoint; with graphics (Phase 5) |
 
 ## Optional Phase 2 items
 
