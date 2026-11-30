@@ -649,6 +649,21 @@ test("HttpBase read-ahead: a failed read-ahead leaves its chunks to lazy reads, 
 	}
 });
 
+test("HttpBase: a lazy read whose Range request fails is tried again before it fails", async () => {
+	let failures = 0;
+	const s = await rangeServer(4 * 1024 * KiB, { fail: () => failures-- > 0 });
+	try {
+		const logs: string[] = [];
+		const b = await HttpBase.open(s.url, { prefetch: false, readAhead: false, log: (m) => logs.push(m) });
+		failures = 4;   // each try asks twice (the HTTP cache, then the server)
+		const got = await b.read(5 * CS + 100, 4096);
+		assert.deepEqual(got, s.img.subarray(5 * CS + 100, 5 * CS + 100 + 4096));
+		assert.equal(logs.filter((m) => /retrying in/.test(m)).length, 2, logs.join("\n"));
+	} finally {
+		await s.close();
+	}
+});
+
 test("HttpBase read-ahead: chunks arrive streamed, so a read waits only for its own bytes", async () => {
 	const gate = deferred();
 	const s = await rangeServer(8 * 1024 * KiB, { hold: (a, e) => (e - a > CS ? gate.promise : undefined) });
