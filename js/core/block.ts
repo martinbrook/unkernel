@@ -1098,6 +1098,9 @@ export class CowDisk implements BlockDevice {
 // ---------------------------------------------------------------------------
 // Read-only base fetched lazily with HTTP Range requests.
 
+/** How many times HttpBase.read() tries a failed Range request again (250 ms, 500 ms, ... apart). */
+const READ_RETRIES = 5;
+
 /** The distro header in the first bytes of an image (format: distro.ts). */
 export interface DistroHeader {
 	/** The image's size when it was built (a header of another size is ignored). */
@@ -1286,7 +1289,13 @@ export class HttpBase implements DiskBase {
 		return b;
 	}
 
-	read(off: number, len: number): MaybePromise<Uint8Array> {
+	/**
+	 * Read [off, off + len). A failed Range request (the network, a proxy or
+	 * the server dropping it) is tried again, up to READ_RETRIES times with
+	 * a growing pause, before the guest gets EIO: on a file mapping, EIO is
+	 * a SIGBUS for every process that touches the page.
+	 */
+	read(off: number, len: number, attempt = 0): MaybePromise<Uint8Array> {
 		const cs = this.chunkSize;
 		const c0 = Math.floor(off / cs), c1 = Math.floor((off + len - 1) / cs);
 		const w = this.#warm;
@@ -1325,8 +1334,13 @@ export class HttpBase implements DiskBase {
 		if (!waits.length) return assemble();
 		// A failed prefetch settles its chunks without data: read them again (lazily).
 		return Promise.all(waits).then(() => {
-			for (let c = c0; c <= c1; c++) if (!this.chunks.has(c)) return this.read(off, len);
+			for (let c = c0; c <= c1; c++) if (!this.chunks.has(c)) return this.read(off, len, attempt);
 			return assemble();
+		}, (e: unknown) => {
+			if (attempt >= READ_RETRIES) throw e;
+			const wait = 250 << attempt;
+			this.log(`[host] ${this.url}: read ${off}+${len} failed (${(e as Error)?.message ?? e}); retrying in ${wait} ms`);
+			return new Promise<void>((res) => setTimeout(res, wait)).then(() => this.read(off, len, attempt + 1));
 		});
 	}
 
