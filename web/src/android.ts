@@ -134,7 +134,9 @@ async function boot() {
 			memoryMiB,
 			cpus,
 			worker: true,
-			...(gpu ? { gpu: true, gl: true, display: { width: dispW, height: dispH } } : {}),
+			// gl only for virtio-gpu 3D: Android has no kwbox, so no vtest
+			// forwarder to start (it would time out with a warning)
+			...(gpu ? { gpu: true, gl: { forwarder: false }, display: { width: dispW, height: dispH } } : {}),
 			disks: [
 				{ kind: "http", url: url("system.raw"), readOnly: true, prefetch: false },
 				{ kind: "http", url: url("vendor.raw"), readOnly: true, prefetch: false },
