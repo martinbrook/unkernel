@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (C) 2026 martin brook
 on early-init
+    # /metadata: a tmpfs (no metadata disk), empty at every boot, before
+    # aconfigd's early-init action creates its flag storage there
+    mount tmpfs tmpfs /metadata nosuid nodev noexec mode=0771,uid=0,gid=1000
+    restorecon /metadata
     # binderfs, as Cuttlefish does
     mkdir /dev/binderfs
     mount binder binder /dev/binderfs stats=global

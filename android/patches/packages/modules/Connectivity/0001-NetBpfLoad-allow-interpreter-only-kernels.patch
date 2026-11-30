@@ -1,0 +1,27 @@
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 7ba3247dcc..fae3ce55c2 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -1002,9 +1002,10 @@ static int validateProg(const borrowed_fd& fd, const char* const progPinLoc) {
+     }
+     if (!isUser) ALOGD("prog %s id %d len jit:%d xlat:%d", progPinLoc, progId, jitLen, xlatLen);
+ 
++    // unkernel (arch/wasm) has no eBPF JIT: programs run on the interpreter,
++    // so a zero JIT length is expected there and is not fatal
+     if (!jitLen && api_level_full >= NETBPFLOAD_25Q2_VER) {
+-        ALOGE("Kernel eBPF JIT failure for %s", progPinLoc);
+-        return -ENOTSUP;
++        ALOGW("Kernel eBPF JIT failure for %s (continuing on the interpreter)", progPinLoc);
+     }
+     return 0;
+ }
+@@ -1352,6 +1353,9 @@ static bool loadAllObjects() {
+     // Enable on kernels that have the BPF CFI backports, see: b/488034908
+     // b/494690861: funcs may trigger Real-time Kernel Protection (RKP)
+     bool funcs = isAtLeast26Q2 && isAtLeastKernelVersion(6, 6, 118);
++    // unkernel (arch/wasm) has no eBPF JIT, and the verifier refuses the
++    // @funcs objects' callbacks in non-JITed programs: use the plain ones
++    if (GetProperty("ro.boot.hardware", "") == "kw") funcs = false;
+ 
+     if (!loadObject(BPFROOT "offload.o", /*libbpf*/false)) return false;
+     if (!loadObject(BPFROOT "test.o")) return false;
