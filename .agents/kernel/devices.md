@@ -95,6 +95,12 @@ picture, REL_WHEEL, three buttons; no BTN_TOUCH, tool bits or
 INPUT_PROP_DIRECT, so udev and libinput call it a mouse with absolute
 motion and X's evdev an absolute pointer). Device numbers 0, 1, 2 in the
 events and the open mask.
+With INPUT_KWINPUT_TOUCHSCREEN (patch 0082, on in kw_defconfig for the
+Android kernel) event2 is "kwinput touchscreen" instead: BTN_TOUCH and
+INPUT_PROP_DIRECT, no wheel or mouse buttons, because Android's input
+reader takes absolute axes only with BTN_TOUCH. The host sends the same
+events; the driver reports the tablet's BTN_LEFT as BTN_TOUCH and drops the
+other buttons. web/android.html sends a press on its canvas that way.
 
 - `wasm_driver_input_init()`; `wasm_driver_input_state(mask)` from the open
   and close callbacks; `wasm_driver_input_read(buf, max)` pulls 12-byte
