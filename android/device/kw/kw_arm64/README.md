@@ -74,14 +74,57 @@ anything past the native services.
 
 ### In a browser
 
-`web/android.html` (on the `android-web` branch) boots the build with
-createKernel's `gpu` and `gl` options: virtio-gpu with virgl 3D on the
-page's WebGL2, and a canvas showing the scanout. The dev server serves the
-files from `KW_ANDROID_DIR` under /android/: `system.raw`, `vendor.raw` and
-`initrd.cpio` (the directory `aosp-boot.sh` leaves, `/tmp/kw-aosp` by
-default), plus the kernel bundle as `kernel.wasm`. system and vendor are
-read lazily over HTTP; userdata is a blank 4 GiB disk in IndexedDB, which
-Android formats on the first boot.
+`web/android.html` boots the build with createKernel's `gpu` and `gl`
+options: virtio-gpu with virgl 3D on the page's WebGL2, and a canvas showing
+the scanout, below the console (hvc0). The dev server serves the files from
+`KW_ANDROID_DIR` under /android/ with Range support: `system.raw`,
+`vendor.raw`, `initrd.cpio` and the kernel bundle as `kernel.wasm`
+(`?kernel=NAME.wasm` picks another).
+
+Make that directory straight from the build output. Links mean a rebuild
+(`m vendorimage`, say) is served with no copying:
+
+    out=<aosp>/out/target/product/kw_arm64
+    mkdir -p ~/android-serve && cd ~/android-serve
+    ln -sf $out/system.img system.raw
+    ln -sf $out/vendor.img vendor.raw
+    cat $out/ramdisk.img $out/vendor_ramdisk.img > initrd.cpio
+    ln -sf <unkernel-android.wasm> kernel.wasm
+
+(`aosp-boot.sh` leaves the same files in `/tmp/kw-aosp`. The images must be
+raw, not sparse; see Build. Make `initrd.cpio` again after a ramdisk change.)
+
+Then start the dev server from the unkernel checkout. It listens on port
+8080 on every interface:
+
+    pnpm install                  # once
+    cd web && KW_ANDROID_DIR=~/android-serve pnpm dev
+    # or, to keep it running after the terminal closes:
+    cd web && KW_ANDROID_DIR=~/android-serve nohup pnpm dev > ~/android-serve.log 2>&1 &
+
+Open http://localhost:8080/android.html, click Reset userdata, then Boot
+(`?boot=1` boots on load). system and vendor are read lazily over HTTP;
+userdata is a blank 4 GiB disk in IndexedDB, which Android formats on the
+first boot. Click Reset userdata again after changing the images: userdata
+from an older image can stop the new one booting. `?mem=` and `?cpus=`
+default to 1024 and 2, `?display=WxH` to 720x1280, and `?gpu=0` boots
+without virtio-gpu and guest GL. With `?cpus=4`, `sys.boot_completed` and
+the launcher come after about 7 to 8 minutes on a first boot.
+
+From another machine (the browser on a laptop, the dev server on the build
+machine): the page needs cross-origin isolation for more than one CPU and
+for kwemu's JIT, and Chrome only gives that to localhost and https. Without
+it the page shows a yellow "Not cross-origin isolated" line and runs on one
+CPU with no JIT. Either tunnel the port, so the page is on localhost:
+
+    ssh -N -L 8080:localhost:8080 <user>@<build-machine>
+    # open http://localhost:8080/android.html
+
+or, in Chrome on the laptop, open
+`chrome://flags/#unsafely-treat-insecure-origin-as-secure`, enter
+`http://<build-machine>:8080`, set it to Enabled, relaunch, and open
+http://<build-machine>:8080/android.html. Either way, check the yellow line
+is gone (`crossOriginIsolated` is true in the DevTools console).
 
 ### Checking it from the console
 
