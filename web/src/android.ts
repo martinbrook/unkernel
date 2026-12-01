@@ -18,10 +18,16 @@
 // path), for Mesa's virgl driver, minigbm and the composer; ?display=WxH
 // (720x1280) is the scanout's size. The canvas shows the scanout: a GL
 // client's frame from the renderer (gl.gpu.drawFrame()), else the 2D frame.
+// Input (attachInput()): the canvas is Android's touchscreen and keyboard.
+// A press on it (mouse button or finger) is a touch at that point, through
+// kwinput's absolute pointer, which a kernel with INPUT_KWINPUT_TOUCHSCREEN
+// offers as "kwinput touchscreen" (BTN_TOUCH, INPUT_PROP_DIRECT). While the
+// canvas has focus, keys go to kwinput's keyboard by KeyboardEvent.code;
+// the console takes them otherwise.
 import "@wterm/dom/src/terminal.css";
 import { WTerm } from "@wterm/dom";
 import { TERM_OPTIONS } from "./wterms.ts";
-import { checkSupport, createKernel, glUrl, kwsparseHeader, resetDataDisk, type DiskState } from "./sdk.ts";
+import { BTN_LEFT, checkSupport, createKernel, domCodeToLinux, glUrl, kwsparseHeader, resetDataDisk, type DiskState } from "./sdk.ts";
 import type { WorkerKernel } from "../../js/core/worker-host.ts";
 
 const CMDLINE = "console=hvc0 rdinit=/init androidboot.hardware=kw androidboot.selinux=permissive androidboot.console=hvc0 printk.devkmsg=on";
@@ -68,6 +74,57 @@ function onOutput(bytes: Uint8Array) {
 		state.shellMs = Math.round(performance.now() - state.t0);
 		status(`shell after ${(state.shellMs / 1000).toFixed(1)} s`);
 	}
+}
+
+/**
+ * The canvas as Android's touchscreen and keyboard: one pointer (the first
+ * that goes down) touches at its place on the picture, 0..1 across the
+ * canvas's box; keys pressed while the canvas has focus go to the guest.
+ * Losing focus releases whatever is held.
+ */
+function attachInput(vm: WorkerKernel) {
+	const c = $("screen") as HTMLCanvasElement;
+	let touching: number | undefined;
+	const at = (e: PointerEvent) => {
+		const r = c.getBoundingClientRect();
+		const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+		const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+		vm.evdev?.moveTo(x, y);
+	};
+	c.addEventListener("pointerdown", (e) => {
+		c.focus();
+		if (touching !== undefined || e.button !== 0) return;
+		touching = e.pointerId;
+		c.setPointerCapture(e.pointerId);
+		at(e);
+		vm.evdev?.tabletButton(BTN_LEFT, true);
+		e.preventDefault();
+	});
+	c.addEventListener("pointermove", (e) => {
+		if (e.pointerId === touching) at(e);
+	});
+	const lift = (e: PointerEvent) => {
+		if (e.pointerId !== touching) return;
+		at(e);
+		vm.evdev?.tabletButton(BTN_LEFT, false);
+		touching = undefined;
+	};
+	c.addEventListener("pointerup", lift);
+	c.addEventListener("pointercancel", lift);
+	c.addEventListener("contextmenu", (e) => e.preventDefault());
+	const onKey = (e: KeyboardEvent) => {
+		const code = domCodeToLinux(e.code);
+		if (code === undefined) return;
+		e.preventDefault();
+		// Android repeats held keys itself; kwinput has no autorepeat.
+		if (!e.repeat) vm.evdev?.key(code, e.type === "keydown");
+	};
+	c.addEventListener("keydown", onKey);
+	c.addEventListener("keyup", onKey);
+	c.addEventListener("blur", () => {
+		vm.evdev?.releaseAll();
+		touching = undefined;
+	});
 }
 
 /** Paint the scanout into #screen once per animation frame while the kernel runs. */
@@ -147,7 +204,10 @@ async function boot() {
 			log,
 			onDiskError: (i, e) => log(`disk ${i}: ${(e as Error)?.message ?? e}`),
 		});
-		if (gpu) paintScreen(vm);
+		if (gpu) {
+			paintScreen(vm);
+			attachInput(vm);
+		}
 		const r = await vm.exited;
 		state.exited = r.reason;
 		status(`exited: ${r.reason}`);

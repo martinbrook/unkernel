@@ -15,7 +15,9 @@ On kernel bundle 0080, in a browser with virtio-gpu and guest GL (see Run):
   Launcher3's home screen shows on the page's canvas and stays there, with
   SystemUI's status bar. Seen in headless Chromium (software GL) and in
   Chrome on a laptop with 8 CPUs and a real GPU.
-- Not yet: touch and keys from the page.
+- Touch and keys from the page (kernel 0082 or later): a click or tap on the
+  canvas is a touch, and keys go to Android while the canvas has focus.
+  Not yet confirmed on a boot.
 
 ## Build (on a machine with about 400 GB free and 64 GB RAM)
 
@@ -212,10 +214,10 @@ Reset userdata on the page.
 
 ## Known gaps
 
-- No touch or key input from the page yet. The screen turns off after
-  Android's screen-off timeout; `cmd input keyevent KEYCODE_WAKEUP` at the
-  console wakes it, and `settings put system screen_off_timeout 2147483647`
-  keeps it on.
+- One touch at a time (kwinput's touchscreen is single-touch): no pinch.
+- The screen turns off after Android's screen-off timeout;
+  `cmd input keyevent KEYCODE_WAKEUP` at the console wakes it, and
+  `settings put system screen_off_timeout 2147483647` keeps it on.
 - `input` and `svc` abort in the console shell (no BOOTCLASSPATH in its
   environment); use the `cmd` forms.
 - com.android.bluetooth crash-loops: there's no Bluetooth HAL.
