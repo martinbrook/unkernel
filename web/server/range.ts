@@ -59,9 +59,12 @@ const matches = (v: string, etag: string) => v.trim() === "*" || v.split(",").so
 /**
  * The answer to a `method` request for the image `name` (the path after
  * /distros/), stored in `file` (null: none), with request headers from
- * `header` (lower-case names). `missing` is the 404's text.
+ * `header` (lower-case names). `missing` is the 404's text. `names` is the
+ * pattern a served name must match (its first group, if any, the content's
+ * hash): the images' by default; the dev server's /android/ files pass their own.
  */
-export function distroReply(file: string | null, name: string, method: string, header: (name: string) => string | null | undefined, missing = `no distro image ${name}`): DistroReply {
+export function distroReply(file: string | null, name: string, method: string, header: (name: string) => string | null | undefined, missing = `no distro image ${name}`,
+	names: RegExp = DISTRO_FILE_RE): DistroReply {
 	const headers: Record<string, string> = {
 		"cross-origin-opener-policy": "same-origin",
 		"cross-origin-embedder-policy": "require-corp",
@@ -72,9 +75,9 @@ export function distroReply(file: string | null, name: string, method: string, h
 		headers: { ...headers, "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", ...extra },
 		body: method === "HEAD" ? undefined : `${text}\n`,
 	});
-	const hash = DISTRO_FILE_RE.exec(name)?.[1];
+	const hash = names.exec(name)?.[1];
 	let size = -1, mtime = new Date(0);
-	if (file && DISTRO_FILE_RE.test(name)) {
+	if (file && names.test(name)) {
 		try {
 			const st = statSync(file);
 			if (st.isFile()) ({ size, mtime } = st);

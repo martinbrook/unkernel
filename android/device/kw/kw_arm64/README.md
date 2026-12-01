@@ -74,14 +74,23 @@ anything past the native services.
 
 ### In a browser
 
-`web/android.html` (on the `android-web` branch) boots the build with
+`web/android.html` boots the build with
 createKernel's `gpu` and `gl` options: virtio-gpu with virgl 3D on the
-page's WebGL2, and a canvas showing the scanout. The dev server serves the
-files from `KW_ANDROID_DIR` under /android/: `system.raw`, `vendor.raw` and
-`initrd.cpio` (the directory `aosp-boot.sh` leaves, `/tmp/kw-aosp` by
-default), plus the kernel bundle as `kernel.wasm`. system and vendor are
-read lazily over HTTP; userdata is a blank 4 GiB disk in IndexedDB, which
-Android formats on the first boot.
+page's WebGL2, and a canvas showing the scanout, below the console
+(hvc0). The dev server serves the files from `KW_ANDROID_DIR` under
+/android/ with Range support: `system.raw`, `vendor.raw` and `initrd.cpio`
+(the directory `aosp-boot.sh` leaves, `/tmp/kw-aosp` by default) and the
+kernel bundle as `kernel.wasm` (copied or linked in; `?kernel=NAME.wasm`
+picks another):
+
+    ln -s <unkernel-android.wasm> /tmp/kw-aosp/kernel.wasm
+    cd web && KW_ANDROID_DIR=/tmp/kw-aosp pnpm dev
+    # open http://localhost:8080/android.html?boot=1
+
+system and vendor are read lazily over HTTP; userdata is a blank 4 GiB disk
+in IndexedDB, which Android formats on the first boot. `?mem=` and
+`?cpus=` default to 1024 and 2, `?display=WxH` to 720x1280, and `?gpu=0`
+boots without virtio-gpu and guest GL.
 
 ### Checking it from the console
 
