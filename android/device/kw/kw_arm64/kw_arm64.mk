@@ -4,6 +4,12 @@
 # ARMv8.0 CPU). 64-bit only, no kernel modules, no bootloader.
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_system.mk)
+# The system_ext and product sides, as aosp_arm64.mk: SystemUI, Launcher3QuickStep,
+# Settings (FallbackHome) and the other UI apps. No system_ext or product
+# partitions, so they go in system.img under system/system_ext and system/product.
+$(call inherit-product, $(SRC_TARGET_DIR)/product/handheld_system_ext.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/telephony_system_ext.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/aosp_product.mk)
 # First-stage init and its tools go in the generic ramdisk
 $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_ramdisk.mk)
 # The vendor side: vendor sepolicy (plat_sepolicy_vers.txt, the non-system
