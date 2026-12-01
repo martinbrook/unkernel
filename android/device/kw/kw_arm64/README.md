@@ -29,11 +29,21 @@ On kernel bundle 0080, in a browser with virtio-gpu and guest GL (see Run):
     lunch kw_arm64-trunk_staging-userdebug
     m systemimage vendorimage userdataimage ramdisk vendorramdisk
 
-`android/patches/` holds the changes outside the device tree, as patches
-against the AOSP project they apply to. So far there's one: NetBpfLoad on a
-kernel with no BPF JIT (a missing JIT is only a warning, and the plain
-dscpPolicy and netd objects are used instead of the `@funcs` ones, whose
-callbacks need a JIT).
+### Changes to stock AOSP
+
+Everything outside this device tree is stock AOSP, with one exception.
+`android/patches/` holds it, as a patch against the AOSP project it applies
+to: `packages/modules/Connectivity/bpf/loader/NetBpfLoad.cpp` (+6 −2), for
+a kernel with no BPF JIT. A missing JIT is only a warning, and on
+`ro.boot.hardware=kw` the plain dscpPolicy and netd objects are used
+instead of the `@funcs` ones, whose callbacks need a JIT.
+
+No framework, ART, bionic, init or SystemUI source changes. The rest is
+configuration in this tree (product makefiles, BoardConfig, init and
+ueventd rc files, fstab, sepolicy file contexts, the VINTF manifest, the
+audio policy XMLs), picking stock or prebuilt components unchanged: the sdv
+prebuilt Mesa (virgl), minigbm, goldfish's ranchu composer, AOSP's example
+health and power HALs, nonsecure KeyMint and the default AIDL audio HAL.
 
 Outputs in `out/target/product/kw_arm64/`: `system.img`, `vendor.img`,
 `userdata.img`, `ramdisk.img` and `vendor_ramdisk.img`. Images built with
@@ -72,6 +82,44 @@ files from `KW_ANDROID_DIR` under /android/: `system.raw`, `vendor.raw` and
 default), plus the kernel bundle as `kernel.wasm`. system and vendor are
 read lazily over HTTP; userdata is a blank 4 GiB disk in IndexedDB, which
 Android formats on the first boot.
+
+### Checking it from the console
+
+At the `console:/ $` prompt (hvc0), one at a time. The kernel:
+
+    cat /proc/version          # Linux version 7.3.x (unkernel@unkernel) ...
+    uname -a
+    dmesg | grep -iE "wasm|kwemu|virtio_gpu" | head
+    cat /proc/cpuinfo | head -20
+    zcat /proc/config.gz | grep -iE "CONFIG_WASM|VMALLOC_FLAT" | head
+
+`dmesg` shows the kernel's own boot lines: the `wasm_clock` clocksource,
+kwemu's CPU features and `virtio_gpu` set up on the page's GPU
+(`kwvirtio.0`). It can come back empty after a long boot, once the log has
+wrapped. `/proc/cpuinfo` lists as many CPUs as `?cpus=` asked for.
+
+The Android build:
+
+    getprop | grep -E "ro.build|ro.product|ro.boot.hardware"
+    getprop ro.product.model; getprop ro.product.brand; getprop ro.boot.hardware
+    cat /vendor/build.prop | grep -E "ro.vendor.build|ro.product|lockscreen|dalvik.vm.heapsize"
+
+The second line gives `unkernel kw_arm64`, `unkernel` and `kw`.
+
+Whether it booted:
+
+    getprop sys.boot_completed
+    getprop sys.system_server.start_count
+    pidof system_server com.android.systemui com.android.launcher3
+    dumpsys window | grep -E "mCurrentFocus|isKeyguardShowing|mAwake"
+
+The screen (see Known gaps):
+
+    cmd input keyevent KEYCODE_WAKEUP
+    settings put system screen_off_timeout 2147483647
+
+The timeout setting is kept in userdata, so it lasts across boots until
+Reset userdata on the page.
 
 ## Choices
 
