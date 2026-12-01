@@ -62,6 +62,20 @@ PRODUCT_PACKAGES += \
     android.hardware.security.keymint-service.nonsecure \
     android.hardware.hardware_keystore.xml
 
+# Phone features (android.software.app_widgets and the rest, as Cuttlefish
+# and goldfish): without app_widgets there's no AppWidgetManager and
+# Launcher3 crashes on it
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml
+
+# Dalvik heap sizes for a 1 GiB guest; without them ART's default caps every
+# heap at 16 MiB and SystemUI and system_server die of OutOfMemoryError
+$(call inherit-product, frameworks/native/build/phone-xhdpi-1024-dalvik-heap.mk)
+
+# No lock screen: with the keyguard up and no touch, SystemUI keeps the
+# display on only ~10 s after a wake, then it sleeps
+PRODUCT_VENDOR_PROPERTIES += ro.lockscreen.disable.default=true
+
 # kwemu is a slow software CPU
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hw_timeout_multiplier=20 \
