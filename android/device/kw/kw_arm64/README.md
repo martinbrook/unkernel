@@ -201,13 +201,10 @@ Whether it booted:
     pidof system_server com.android.systemui com.android.launcher3
     dumpsys window | grep -E "mCurrentFocus|isKeyguardShowing|mAwake"
 
-The screen (see Known gaps):
+The screen, if an older userdata has a timeout and it has gone to sleep:
 
     cmd input keyevent KEYCODE_WAKEUP
     settings put system screen_off_timeout 2147483647
-
-The timeout setting is kept in userdata, so it lasts across boots until
-Reset userdata on the page.
 
 ## Choices
 
@@ -254,13 +251,14 @@ Reset userdata on the page.
 - `ro.lockscreen.disable.default=true`: no keyguard. With the lock screen up
   and no touch input yet, the keyguard turns the display off about 10 s
   after each wake.
+- `KwSettingsProviderOverlay` (`overlay/`, a static RRO in vendor):
+  SettingsProvider's `def_screen_off_timeout` is 2147483647, so the screen
+  never times out. A default only applies to a new settings database: a
+  first boot, or after Reset userdata.
 
 ## Known gaps
 
 - One touch at a time (kwinput's touchscreen is single-touch): no pinch.
-- The screen turns off after Android's screen-off timeout;
-  `cmd input keyevent KEYCODE_WAKEUP` at the console wakes it, and
-  `settings put system screen_off_timeout 2147483647` keeps it on.
 - `input` and `svc` abort in the console shell (no BOOTCLASSPATH in its
   environment); use the `cmd` forms.
 - com.android.bluetooth crash-loops: there's no Bluetooth HAL.

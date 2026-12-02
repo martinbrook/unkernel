@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 martin brook -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.android.providers.settings.kw">
+
+    <application android:hasCode="false" />
+
+    <overlay
+        android:targetPackage="com.android.providers.settings"
+        android:priority="0"
+        android:isStatic="true" />
+
+</manifest>
