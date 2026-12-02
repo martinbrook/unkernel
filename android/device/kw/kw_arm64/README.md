@@ -17,7 +17,7 @@ On kernel bundle 0080, in a browser with virtio-gpu and guest GL (see Run):
   Chrome on a laptop with 8 CPUs and a real GPU.
 - Touch and keys from the page (kernel 0082 or later): a click or tap on the
   canvas is a touch, and keys go to Android while the canvas has focus.
-  Not yet confirmed on a boot.
+  Both confirmed in Chrome on a laptop (2026-12-02).
 
 ## Build (on a machine with about 400 GB free and 64 GB RAM)
 
