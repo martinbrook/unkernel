@@ -1228,10 +1228,13 @@ export interface ChunkCacheId {
  * Chunks of one image (HttpBaseOptions.cache), by index. get() answers a
  * chunk it has (chunkSize bytes; the last one padded) or null, and never
  * rejects; put() keeps a chunk in the background and returns at once.
+ * has(), if there, says at once whether get() could find the chunk, so a
+ * miss costs no lookup.
  */
 export interface ChunkCache {
 	get(c: number): Promise<Uint8Array | null>;
 	put(c: number, data: Uint8Array): void;
+	has?(c: number): boolean;
 }
 
 /** What an HttpBase fetched (HttpBase.stats). */
@@ -1550,7 +1553,7 @@ export class HttpBase implements DiskBase {
 			// The chunks the cache has; the others are fetched, in runs.
 			let runs: Array<[number, number]> = [[c0, c1]];
 			if (cache) {
-				const got = await Promise.all(Array.from({ length: c1 - c0 }, (_, i) => cache.get(c0 + i).catch(() => null)));
+				const got = await Promise.all(Array.from({ length: c1 - c0 }, (_, i) => cache.has?.(c0 + i) === false ? null : cache.get(c0 + i).catch(() => null)));
 				runs = [];
 				got.forEach((data, i) => {
 					const c = c0 + i;

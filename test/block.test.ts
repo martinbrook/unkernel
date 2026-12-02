@@ -1203,10 +1203,17 @@ test("HttpBase chunk cache: a run with a cached chunk in its middle fetches the 
 	const s = await rangeServer(4 * 1024 * KiB);
 	try {
 		const m = new Map<number, Uint8Array>([[3, s.img.slice(3 * CS, 4 * CS)]]);
-		const b = await HttpBase.open(s.url, { prefetch: false, readAhead: false, cache: async () => ({ get: async (c) => m.get(c) ?? null, put: () => {} }) });
+		const asked: number[] = [];
+		const b = await HttpBase.open(s.url, { prefetch: false, readAhead: false, cache: async () => ({
+			get: async (c) => { asked.push(c); return m.get(c) ?? null; },
+			put: () => {},
+			has: (c) => m.has(c),
+		}) });
 		const before = s.ranges.length;
 		assert.deepEqual(await b.read(2 * CS, 3 * CS), s.img.subarray(2 * CS, 5 * CS));
 		assert.deepEqual(s.ranges.slice(before), [[2 * CS, 3 * CS], [4 * CS, 5 * CS]]);
+		// has() said the others are missing: get() only for the cached chunk
+		assert.deepEqual(asked, [3]);
 		const bad = await HttpBase.open(s.url, { prefetch: false, readAhead: false, cache: async () => ({ get: () => Promise.reject(new Error("broken")), put: () => { throw new Error("broken"); } }) });
 		assert.deepEqual(await bad.read(CS, CS), s.img.subarray(CS, 2 * CS));
 		const none = await HttpBase.open(s.url, { prefetch: false, cache: () => Promise.reject(new Error("no OPFS")) });
