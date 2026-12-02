@@ -79,6 +79,8 @@ export interface HttpDiskSpec extends SpecCommon {
 	ignoreValidator?: boolean;
 	/** As the distro image (CreateKernelOptions.distro): its SHA-256 (hex), the stamp a snapshot records (distro.ts); other disks ignore it. */
 	sha256?: string;
+	/** Browsers: keep the fetched chunks in the origin private file system across boots (js/web/chunk-cache.ts); ignored elsewhere. */
+	cache?: boolean;
 }
 
 /** The persistent data disk (browsers: IndexedDB or OPFS; see js/web/disk.ts openDataDisk()). */
