@@ -77,6 +77,11 @@ $(call inherit-product, frameworks/native/build/phone-xhdpi-2048-dalvik-heap.mk)
 # display on only ~10 s after a wake, then it sleeps
 PRODUCT_VENDOR_PROPERTIES += ro.lockscreen.disable.default=true
 
+# The screen never times out (SettingsProvider's def_screen_off_timeout,
+# overlay/KwSettingsProviderOverlay): the page has no power button, and a
+# sleeping screen is a black canvas
+PRODUCT_PACKAGES += KwSettingsProviderOverlay
+
 # kwemu is a slow software CPU
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hw_timeout_multiplier=20 \

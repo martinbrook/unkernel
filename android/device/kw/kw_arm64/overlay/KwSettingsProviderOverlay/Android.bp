@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 martin brook
+
+// SettingsProvider's defaults for kw: the screen never times out (the page
+// has no power button, and a screen that sleeps looks like a black canvas).
+runtime_resource_overlay {
+    name: "KwSettingsProviderOverlay",
+    resource_dirs: ["res"],
+    vendor: true,
+    sdk_version: "current",
+}

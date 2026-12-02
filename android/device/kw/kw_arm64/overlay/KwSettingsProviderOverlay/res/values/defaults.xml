@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 martin brook -->
+<resources>
+    <!-- Never: Integer.MAX_VALUE ms. Applies to a new settings database (a
+         first boot, or after Reset userdata). -->
+    <integer name="def_screen_off_timeout">2147483647</integer>
+</resources>
