@@ -109,7 +109,7 @@ Open http://localhost:8080/android.html, click Reset userdata, then Boot
 userdata is a blank 4 GiB disk in IndexedDB, which Android formats on the
 first boot. Click Reset userdata again after changing the images: userdata
 from an older image can stop the new one booting. `?mem=` and `?cpus=`
-default to 1024 and 2, `?display=WxH` to 720x1280, and `?gpu=0` boots
+default to 2048 and 2, `?display=WxH` to 720x1280, and `?gpu=0` boots
 without virtio-gpu and guest GL. With `?cpus=4`, `sys.boot_completed` and
 the launcher come after about 7 to 8 minutes on a first boot.
 
@@ -229,8 +229,8 @@ Reset userdata on the page.
   `telephony_system_ext.mk` and `aosp_product.mk` after
   `generic_system.mk`. Without them there's no home activity and the boot
   animation never exits.
-- The phone heap config `phone-xhdpi-1024-dalvik-heap.mk` (heapsize 256m,
-  growth limit 96m). With no `dalvik.vm.heap*` properties ART defaults to
+- The phone heap config `phone-xhdpi-2048-dalvik-heap.mk` (heapsize 512m,
+  growth limit 192m), for the page's default 2 GiB. With no `dalvik.vm.heap*` properties ART defaults to
   16 MB, and SystemUI and system_server run out of memory.
 - `handheld_core_hardware.xml` in vendor permissions, for the phone feature
   set: the app widget service only starts with `android.software.app_widgets`,
