@@ -137,6 +137,10 @@ When it boots, the page opens a WebSocket back to the dev server
   on each boot (appended to if the dev server restarts mid-boot), so the
   boot log can be read on the dev server's machine:
   `tail -f ~/android-serve/console.log`.
+- The page's stats replace `stats.txt` there each second, including, per
+  HTTP disk, how many reads waited for the network, their summed wait and
+  the time any read was waiting ("stalled"): what serving the disks over
+  the network costs the boot.
 - adb: the dev server listens on its own `127.0.0.1:5555` (`KW_ADB_PORT`
   for another port, 0 for none; never on the network), and passes each
   connection to the page, which connects it to adbd on the guest's vsock

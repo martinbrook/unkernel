@@ -1224,6 +1224,14 @@ export interface HttpBaseStats {
 	/** Read-ahead (HttpBaseOptions.readAhead): range requests made ahead of a sequential reader, and the bytes they brought. */
 	aheadRequests: number;
 	aheadBytes: number;
+	/**
+	 * Reads that waited for the network, and how long: `waitMs` summed over
+	 * them (concurrent reads each count), `stallMs` the time with at least
+	 * one waiting.
+	 */
+	waitedReads: number;
+	waitMs: number;
+	stallMs: number;
 }
 
 export class HttpBase implements DiskBase {
@@ -1241,6 +1249,7 @@ export class HttpBase implements DiskBase {
 	stats: HttpBaseStats = {
 		requests: 0, bytes: 0, lazyRequests: 0, prefetch: 0, prefetchBytes: 0, prefetchState: "none",
 		background: 0, backgroundBytes: 0, backgroundState: "none", aheadRequests: 0, aheadBytes: 0,
+		waitedReads: 0, waitMs: 0, stallMs: 0,
 	};
 	/** strict: the ETag or Last-Modified open() saw ("" if none), which every range must carry. */
 	validator: string | null = null;
@@ -1332,8 +1341,9 @@ export class HttpBase implements DiskBase {
 			return out;
 		};
 		if (!waits.length) return assemble();
+		if (attempt === 0) this.#waitStart();
 		// A failed prefetch settles its chunks without data: read them again (lazily).
-		return Promise.all(waits).then(() => {
+		const r = Promise.all(waits).then(() => {
 			for (let c = c0; c <= c1; c++) if (!this.chunks.has(c)) return this.read(off, len, attempt);
 			return assemble();
 		}, (e: unknown) => {
@@ -1342,6 +1352,27 @@ export class HttpBase implements DiskBase {
 			this.log(`[host] ${this.url}: read ${off}+${len} failed (${(e as Error)?.message ?? e}); retrying in ${wait} ms`);
 			return new Promise<void>((res) => setTimeout(res, wait)).then(() => this.read(off, len, attempt + 1));
 		});
+		if (attempt === 0) {
+			const t = performance.now();
+			const done = () => this.#waitEnd(t);
+			r.then(done, done);
+		}
+		return r;
+	}
+
+	/** Reads waiting now, and when the latest stall (some read waiting) began. */
+	#waiting = 0;
+	#stallT0 = 0;
+
+	#waitStart(): void {
+		if (this.#waiting++ === 0) this.#stallT0 = performance.now();
+	}
+
+	#waitEnd(t: number): void {
+		const now = performance.now();
+		this.stats.waitedReads++;
+		this.stats.waitMs += now - t;
+		if (--this.#waiting === 0) this.stats.stallMs += now - this.#stallT0;
 	}
 
 	/** Check a response against the image open() saw: its size (`total`, if known) and, if given, its validator. */

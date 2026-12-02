@@ -7,7 +7,8 @@
 // closed with 4000 and does not come back). Over the link the page sends
 // its console (hvc0) as binary messages, which go to console.log in
 // KW_ANDROID_DIR (truncated by a link that starts a boot, appended to by
-// one that resumes after a dev server restart), and the server asks it
+// one that resumes after a dev server restart), and its stats block as
+// {"t":"stats","text":...}, which replaces stats.txt there; the server asks it
 // for adb connections: each TCP connection to 127.0.0.1:<ADB_PORT> (5555
 // by default, KW_ADB_PORT; 0 for none) gets an id the server sends as
 // {"t":"adb","id":N}, and the page opens /android/adb?id=N and pipes it to
@@ -16,7 +17,7 @@
 // guest. The WebSockets are RFC 6455 with nothing more than this needs
 // (no extensions, no fragmented messages from the page).
 import { createHash } from "node:crypto";
-import { createWriteStream, type WriteStream } from "node:fs";
+import { createWriteStream, writeFile, type WriteStream } from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
 import { createServer, type Socket } from "node:net";
 import path from "node:path";
@@ -208,7 +209,9 @@ export function attachAndroidLink(http: Server, log: (m: string) => void) {
 			const out = st.consoleLog = dir ? createWriteStream(path.join(dir, "console.log"), { flags: resume ? "a" : "w" }) : null;
 			st.log(`[android] link from ${req.socket.remoteAddress}${resume ? " (resumed)" : ""}`);
 			ws.onMessage = (d, text) => {
-				if (!text) out?.write(d);
+				if (!text) return void out?.write(d);
+				const m = JSON.parse(d.toString()) as { t: string; text?: string };
+				if (m.t === "stats" && dir && st.link === ws) writeFile(path.join(dir, "stats.txt"), `${m.text}\n`, () => {});
 			};
 			ws.onClose = () => {
 				if (st.link === ws) st.link = null;
