@@ -128,6 +128,29 @@ or, in Chrome on the laptop, open
 http://<build-machine>:8080/android.html. Either way, check the yellow line
 is gone (`crossOriginIsolated` is true in the DevTools console).
 
+#### adb and the console log on the dev server's machine
+
+When it boots, the page opens a WebSocket back to the dev server
+(`/android/link`, web/server/adb.ts), wherever the browser runs. Over it:
+
+- The console (hvc0) goes to `console.log` in `KW_ANDROID_DIR`, rewritten
+  on each boot (appended to if the dev server restarts mid-boot), so the
+  boot log can be read on the dev server's machine:
+  `tail -f ~/android-serve/console.log`.
+- adb: the dev server listens on its own `127.0.0.1:5555` (`KW_ADB_PORT`
+  for another port, 0 for none; never on the network), and passes each
+  connection to the page, which connects it to adbd on the guest's vsock
+  port 5555. On the dev server's machine, once adbd runs:
+
+      adb connect 127.0.0.1:5555
+      adb shell getprop ro.build.fingerprint
+      adb logcat
+
+Only the newest page holds the link: opening android.html in a second tab
+or browser takes it over, and the older page stops sending. adb works while
+the page runs; a reload or a closed tab ends it, and `adb connect` again
+after the next boot. `?link=0` boots without the link.
+
 ### Checking it from the console
 
 At the `console:/ $` prompt (hvc0), one at a time. The kernel:
