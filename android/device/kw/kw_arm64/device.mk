@@ -68,9 +68,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml
 
-# Dalvik heap sizes for a 1 GiB guest; without them ART's default caps every
-# heap at 16 MiB and SystemUI and system_server die of OutOfMemoryError
-$(call inherit-product, frameworks/native/build/phone-xhdpi-1024-dalvik-heap.mk)
+# Dalvik heap sizes for a 2 GiB guest (android.html's default memory); without
+# them ART's default caps every heap at 16 MiB and SystemUI and system_server
+# die of OutOfMemoryError
+$(call inherit-product, frameworks/native/build/phone-xhdpi-2048-dalvik-heap.mk)
 
 # No lock screen: with the keyguard up and no touch, SystemUI keeps the
 # display on only ~10 s after a wake, then it sleeps

@@ -45,7 +45,7 @@ const PROMPT = "console:/ $";
 const params = new URLSearchParams(location.search);
 const num = (k: string, d: number) => { const v = Number(params.get(k)); return Number.isFinite(v) && v > 0 ? v : d; };
 const kernelName = params.get("kernel") ?? "kernel.wasm";
-const memoryMiB = num("mem", 1024), cpus = num("cpus", 2);
+const memoryMiB = num("mem", 2048), cpus = num("cpus", 2);
 const gpu = params.get("gpu") !== "0";
 const linked = params.get("link") !== "0";
 const [dispW, dispH] = (/^(\d+)x(\d+)$/.exec(params.get("display") ?? "") ?? [, "720", "1280"]).slice(1).map(Number) as [number, number];
