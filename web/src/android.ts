@@ -28,7 +28,8 @@
 // /android/link that carries the console to KW_ANDROID_DIR/console.log on
 // the dev server's machine, and adb: each connection to that machine's
 // 127.0.0.1:5555 comes here as a WebSocket of its own, piped to adbd on the
-// guest's vsock port 5555. The newest page's link wins; ?link=0 for none.
+// guest's vsock port 5555; the stats (each second) go to stats.txt next to
+// console.log. The newest page's link wins; ?link=0 for none.
 import "@wterm/dom/src/terminal.css";
 import { WTerm } from "@wterm/dom";
 import { TERM_OPTIONS } from "./wterms.ts";
@@ -154,6 +155,10 @@ const hostLink = (() => {
 		attach(k: WorkerKernel) {
 			vm = k;
 		},
+		/** The stats block, for the dev server's stats.txt. */
+		stats(text: string) {
+			if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "stats", text }));
+		},
 		console(bytes: Uint8Array) {
 			if (!linked || replaced) return;
 			// A copy: the bytes may be a view of shared memory, which send() refuses.
@@ -245,13 +250,14 @@ function paintScreen(vm: WorkerKernel) {
 }
 
 const mib = (n: number) => `${(n / 1048576).toFixed(1)} MiB`;
+const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const DISK_NAMES = ["wda system", "wdb vendor", "wdc userdata"];
 function showStats() {
 	const disks = state.vm?.disks ?? state.disks;
 	state.disks = disks;
 	const lines = disks.map((d) => {
 		const name = (DISK_NAMES[d.index] ?? `disk ${d.index}`).padEnd(13);
-		if (d.http) return `${name} ${mib(d.size).padStart(11)}  fetched ${mib(d.http.bytes).padStart(10)} in ${d.http.requests} requests`;
+		if (d.http) return `${name} ${mib(d.size).padStart(11)}  fetched ${mib(d.http.bytes).padStart(10)} in ${d.http.requests} requests; ${d.http.waitedReads} reads waited ${sec(d.http.waitMs)} in all, stalled ${sec(d.http.stallMs)}`;
 		const blocks = d.storedBlocks ?? d.overlayBlocks ?? 0;
 		return `${name} ${mib(d.size).padStart(11)}  written ${mib(blocks * 4096).padStart(10)} (${blocks} blocks${d.persistent ? ", IndexedDB" : ", memory only"}${d.saving ? ", saving" : ""})${d.notice ? `; ${d.notice}` : ""}`;
 	});
@@ -261,6 +267,7 @@ function showStats() {
 	if (gpu) lines.push(`screen ${dispW}x${dispH}; ${state.frames} frames shown${gs ? `; virgl ${gs.commands} commands, ${gs.presents} presents, ${gs.errors} errors${gs.lastError ? ` (last: ${gs.lastError})` : ""}` : glUrl ? "; virgl not loaded yet" : "; this build has no virgl renderer"}`);
 	lines.unshift(`kernel ${kernelName}, ${memoryMiB} MiB, ${cpus} CPU(s); running ${t}; shell ${state.shellMs === undefined ? "not yet" : `after ${(state.shellMs / 1000).toFixed(1)} s`}; fetched ${mib(fetched)} from the disks`);
 	$("stats").textContent = lines.join("\n");
+	hostLink.stats(lines.join("\n"));
 }
 
 async function boot() {
