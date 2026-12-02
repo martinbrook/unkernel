@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Pooya Parsa <pooya@pi0.io>
 // The browser device kinds (core/devices.ts): the persistent "data" disk
 // in IndexedDB and "http" disks whose overlay is saved in IndexedDB
-// (`persist`; a readOnly one has no overlay). Used by the web platform on
+// (`persist`; a readOnly one has no overlay), whose fetched chunks can be
+// kept in OPFS (`cache`, chunk-cache.ts). Used by the web platform on
 // the page's thread and by the kernel worker (web-worker-entry.ts);
 // IndexedDB exists in both.
 //
@@ -16,12 +17,13 @@
 import { BaseDisk, CowDisk, HttpBase } from "../core/block.ts";
 import { bundledBoot } from "../core/kernel.ts";
 import { coreDevices, extendDevices, type DataDiskSpec, type DeviceContext, type DeviceRegistry, type HttpDiskSpec } from "../core/devices.ts";
+import { opfsChunkCache } from "./chunk-cache.ts";
 import { IdbStore, openDataDisk } from "./disk.ts";
 
 export const webDevices: DeviceRegistry = extendDevices(coreDevices, {
 	disks: {
 		async http(spec: HttpDiskSpec, ctx: DeviceContext) {
-			const opts = { chunkSize: spec.chunkSize, prefetch: spec.prefetch, log: ctx.log };
+			const opts = { chunkSize: spec.chunkSize, prefetch: spec.prefetch, log: ctx.log, cache: spec.cache ? opfsChunkCache({ log: ctx.log }) : undefined };
 			if (spec.readOnly) return new BaseDisk(await HttpBase.open(spec.url, { ...opts, strict: true }));
 			const base = await HttpBase.open(spec.url, opts);
 			const store = spec.persist && typeof indexedDB !== "undefined" ? new IdbStore(spec.persist, { log: ctx.log }) : null;

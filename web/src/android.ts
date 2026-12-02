@@ -9,6 +9,9 @@
 // serveAndroid(), the directory KW_ANDROID_DIR). userdata is a blank 4 GiB
 // disk in IndexedDB (an empty kwsparse template): Android finds it wiped and
 // formats it on the first boot (fstab.kw: formattable), and keeps it after.
+// The chunks fetched of system and vendor are kept in OPFS across boots
+// (HttpDiskSpec.cache, js/web/chunk-cache.ts) until the image changes;
+// ?cache=0 reads them from the network every time.
 // The console is a wterm; the stats show what each disk fetched or holds and
 // when the shell's prompt first showed. window.android has them, and the
 // console's tail, for tests.
@@ -48,6 +51,7 @@ const kernelName = params.get("kernel") ?? "kernel.wasm";
 const memoryMiB = num("mem", 2048), cpus = num("cpus", 2);
 const gpu = params.get("gpu") !== "0";
 const linked = params.get("link") !== "0";
+const cached = params.get("cache") !== "0";
 const [dispW, dispH] = (/^(\d+)x(\d+)$/.exec(params.get("display") ?? "") ?? [, "720", "1280"]).slice(1).map(Number) as [number, number];
 const url = (name: string) => new URL(`/android/${name}`, location.href).href;
 
@@ -257,7 +261,7 @@ function showStats() {
 	state.disks = disks;
 	const lines = disks.map((d) => {
 		const name = (DISK_NAMES[d.index] ?? `disk ${d.index}`).padEnd(13);
-		if (d.http) return `${name} ${mib(d.size).padStart(11)}  fetched ${mib(d.http.bytes).padStart(10)} in ${d.http.requests} requests; ${d.http.waitedReads} reads waited ${sec(d.http.waitMs)} in all, stalled ${sec(d.http.stallMs)}`;
+		if (d.http) return `${name} ${mib(d.size).padStart(11)}  fetched ${mib(d.http.bytes).padStart(10)} in ${d.http.requests} requests; ${d.http.waitedReads} reads waited ${sec(d.http.waitMs)} in all, stalled ${sec(d.http.stallMs)}; ${cached ? `cache hit ${mib(d.http.cacheHitBytes)}, miss ${mib(d.http.cacheMissBytes)}` : "no cache"}`;
 		const blocks = d.storedBlocks ?? d.overlayBlocks ?? 0;
 		return `${name} ${mib(d.size).padStart(11)}  written ${mib(blocks * 4096).padStart(10)} (${blocks} blocks${d.persistent ? ", IndexedDB" : ", memory only"}${d.saving ? ", saving" : ""})${d.notice ? `; ${d.notice}` : ""}`;
 	});
@@ -294,8 +298,8 @@ async function boot() {
 			// forwarder to start (it would time out with a warning)
 			...(gpu ? { gpu: true, gl: { forwarder: false }, display: { width: dispW, height: dispH } } : {}),
 			disks: [
-				{ kind: "http", url: url("system.raw"), readOnly: true, prefetch: false },
-				{ kind: "http", url: url("vendor.raw"), readOnly: true, prefetch: false },
+				{ kind: "http", url: url("system.raw"), readOnly: true, prefetch: false, cache: cached },
+				{ kind: "http", url: url("vendor.raw"), readOnly: true, prefetch: false, cache: cached },
 				{ kind: "data", template: kwsparseHeader(USERDATA.size, 4096, []), name: USERDATA.name, version: USERDATA.version, size: USERDATA.size },
 			],
 			consoleSize: { cols: term.cols, rows: term.rows },

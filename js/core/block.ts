@@ -1068,6 +1068,34 @@ export interface HttpBaseOptions {
 	background?: number | false;
 	/** Host diagnostics (a failed prefetch); default console.warn. */
 	log?: (msg: string) => void;
+	/**
+	 * A persistent cache of chunks across opens (e.g. js/web/chunk-cache.ts,
+	 * the browser's origin private file system), asked for this image's
+	 * cache once open() knows its identity. Only for an image with a
+	 * validator (ETag or Last-Modified), which is part of the identity, so a
+	 * rebuilt image starts a new cache. Range reads (lazy and read-ahead)
+	 * take the chunks it has from it and fetch only the others, which it
+	 * then gets to keep; a cache that fails or answers null is skipped.
+	 */
+	cache?: (id: ChunkCacheId) => Promise<ChunkCache | null>;
+}
+
+/** What identifies an image's chunk cache: the same URL, size, validator and chunk size, or another cache. */
+export interface ChunkCacheId {
+	url: string;
+	size: number;
+	validator: string;
+	chunkSize: number;
+}
+
+/**
+ * Chunks of one image (HttpBaseOptions.cache), by index. get() answers a
+ * chunk it has (chunkSize bytes; the last one padded) or null, and never
+ * rejects; put() keeps a chunk in the background and returns at once.
+ */
+export interface ChunkCache {
+	get(c: number): Promise<Uint8Array | null>;
+	put(c: number, data: Uint8Array): void;
 }
 
 /** What an HttpBase fetched (HttpBase.stats). */
@@ -1096,6 +1124,9 @@ export interface HttpBaseStats {
 	waitedReads: number;
 	waitMs: number;
 	stallMs: number;
+	/** With a chunk cache (HttpBaseOptions.cache): the bytes range reads took from it, and those they fetched instead (and gave it). */
+	cacheHitBytes: number;
+	cacheMissBytes: number;
 }
 
 export class HttpBase implements DiskBase {
@@ -1113,7 +1144,7 @@ export class HttpBase implements DiskBase {
 	stats: HttpBaseStats = {
 		requests: 0, bytes: 0, lazyRequests: 0, prefetch: 0, prefetchBytes: 0, prefetchState: "none",
 		background: 0, backgroundBytes: 0, backgroundState: "none", aheadRequests: 0, aheadBytes: 0,
-		waitedReads: 0, waitMs: 0, stallMs: 0,
+		waitedReads: 0, waitMs: 0, stallMs: 0, cacheHitBytes: 0, cacheMissBytes: 0,
 	};
 	/** strict: the ETag or Last-Modified open() saw ("" if none), which every range must carry. */
 	validator: string | null = null;
@@ -1127,7 +1158,7 @@ export class HttpBase implements DiskBase {
 	 * prefetch, if any, starts (see HttpBaseOptions.prefetch), and the
 	 * background tier waits for its turn (HttpBaseOptions.background).
 	 */
-	static async open(url: string, { chunkSize = 256 * 1024, maxRequest = 4 * 1024 * 1024, readAhead = 4 * 1024 * 1024, strict = false, prefetch, background, log }: HttpBaseOptions = {}): Promise<HttpBase> {
+	static async open(url: string, { chunkSize = 256 * 1024, maxRequest = 4 * 1024 * 1024, readAhead = 4 * 1024 * 1024, strict = false, prefetch, background, log, cache }: HttpBaseOptions = {}): Promise<HttpBase> {
 		// The one request that asks the server (a cached copy is revalidated):
 		// its validator is what every later, cached response is held to.
 		const r = await fetch(url, { headers: { range: `bytes=0-${chunkSize - 1}` }, cache: "no-cache" });
@@ -1147,6 +1178,7 @@ export class HttpBase implements DiskBase {
 		b.identity = `${url} ${b.size} ${validator}`;
 		if (strict) b.validator = validator;
 		b.#seen = validator;
+		if (cache && validator) b.#cache = await cache({ url, size: b.size, validator, chunkSize }).catch(() => null);
 		b.chunkSize = chunkSize;
 		b.maxChunks = Math.max(1, Math.floor(maxRequest / chunkSize));
 		b.#aheadMax = readAhead ? Math.max(1, Math.floor(readAhead / chunkSize)) : 0;
@@ -1252,6 +1284,8 @@ export class HttpBase implements DiskBase {
 
 	/** The validator open() saw ("" if the server sends none). */
 	#seen = "";
+	/** HttpBaseOptions.cache's cache for this image, if any. */
+	#cache: ChunkCache | null = null;
 
 	/**
 	 * Fetch a part of the image, from the browser's HTTP cache if it has it,
@@ -1336,32 +1370,40 @@ export class HttpBase implements DiskBase {
 			if (err === undefined || ahead) s.ok();
 			else s.fail(err);
 		};
-		const what = `${ahead ? "read-ahead" : "range"} ${start}-${end - 1}`;
+		let what = `${ahead ? "read-ahead" : "range"} ${start}-${end - 1}`;
 		let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-		return (async () => {
+		const cache = this.#cache;
+		/** Fetch chunks [r0, r1) in one Range request, streamed. */
+		const fetchNet = async (r0: number, r1: number) => {
+			const from = r0 * cs, to = Math.min(this.size, r1 * cs);
+			what = `${ahead ? "read-ahead" : "range"} ${from}-${to - 1}`;
 			this.stats.requests++;
 			if (ahead) this.stats.aheadRequests++;
 			else this.stats.lazyRequests++;
-			const r = await this.#get({ range: `bytes=${start}-${end - 1}` }, (r) => {
+			const r = await this.#get({ range: `bytes=${from}-${to - 1}` }, (r) => {
 				if (r.status !== 206) throw new Error(`${this.url}: ${what}: HTTP ${r.status}`);
 				if (this.validator !== null || this.#seen)
 					this.#check(r, totalOf(r) ?? -1, what, this.validator ?? this.#seen);
 			});
 			if (!r.body) throw new Error(`${this.url}: ${what}: no response body`);
 			reader = r.body.getReader();
-			let pos = start, c = c0, cur = new Uint8Array(cs), fill = 0;
+			let pos = from, c = r0, cur = new Uint8Array(cs), fill = 0;
 			for (;;) {
 				const { done: eof, value } = await reader.read();
 				if (eof) break;
-				if (pos + value.length > end) throw new Error(`${this.url}: ${what}: longer than asked`);
+				if (pos + value.length > to) throw new Error(`${this.url}: ${what}: longer than asked`);
 				let o = 0;
 				while (o < value.length) {
 					const k = Math.min(cs - fill, value.length - o);
 					cur.set(value.subarray(o, o + k), fill);
 					fill += k;
 					o += k;
-					if (fill === cs || pos + o === end) {
+					if (fill === cs || pos + o === to) {
 						this.#put(c, fill === cs ? cur : cur.subarray(0, fill));
+						if (cache) {
+							try { cache.put(c, this.chunks.get(c)!); } catch {}
+							this.stats.cacheMissBytes += fill;
+						}
 						done(c++);
 						cur = new Uint8Array(cs);
 						fill = 0;
@@ -1371,7 +1413,25 @@ export class HttpBase implements DiskBase {
 				this.stats.bytes += value.length;
 				if (ahead) this.stats.aheadBytes += value.length;
 			}
-			if (pos !== end) throw new Error(`${this.url}: ${what}: short range read`);
+			if (pos !== to) throw new Error(`${this.url}: ${what}: short range read`);
+		};
+		return (async () => {
+			// The chunks the cache has; the others are fetched, in runs.
+			let runs: Array<[number, number]> = [[c0, c1]];
+			if (cache) {
+				const got = await Promise.all(Array.from({ length: c1 - c0 }, (_, i) => cache.get(c0 + i).catch(() => null)));
+				runs = [];
+				got.forEach((data, i) => {
+					const c = c0 + i;
+					if (data && data.length === cs) {
+						this.chunks.set(c, data);
+						this.stats.cacheHitBytes += Math.min(cs, this.size - c * cs);
+						done(c);
+					} else if (runs.length && runs[runs.length - 1]![1] === c) runs[runs.length - 1]![1] = c + 1;
+					else runs.push([c, c + 1]);
+				});
+			}
+			for (const [r0, r1] of runs) await fetchNet(r0, r1);
 		})().catch((e: unknown) => {
 			void reader?.cancel().catch(() => {});
 			const err = e ?? new Error(`${this.url}: ${what} failed`);

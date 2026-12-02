@@ -65,6 +65,8 @@ export interface HttpDiskSpec extends SpecCommon {
 	readOnly?: boolean;
 	/** Bytes to fetch ahead at open, in one streaming request (HttpBaseOptions.prefetch); default: what the image's distro header says; false: none. */
 	prefetch?: number | false;
+	/** Browsers: keep the fetched chunks in the origin private file system across boots (js/web/chunk-cache.ts); ignored elsewhere. */
+	cache?: boolean;
 }
 
 /** The persistent data disk (browsers: IndexedDB; see js/web/disk.ts openDataDisk()). */

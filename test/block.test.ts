@@ -3,7 +3,7 @@
 // Unit tests for the CowDisk overlay logic (core/block.ts) with a fake store,
 // the kwsparse format, FileDisk, Kernel.requestSync() and the disk side of
 // machine snapshots (write generations, sealing, snapshotDiskMismatch), and
-// HttpBase's read-ahead against a local Range server.
+// HttpBase's read-ahead and chunk cache against a local Range server.
 //
 //   node --test test/block.test.ts
 import test from "node:test";
@@ -13,7 +13,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { CowDisk, HttpBase, SparseBase, ZeroBase, type BlockDevice, type DiskBase, type DiskSnapshotState, type OverlayStore, type StoreIndex } from "../js/core/block.ts";
+import { CowDisk, HttpBase, SparseBase, ZeroBase, type BlockDevice, type ChunkCache, type ChunkCacheId, type DiskBase, type DiskSnapshotState, type OverlayStore, type StoreIndex } from "../js/core/block.ts";
 import { snapshotDiskMismatch } from "../js/core/snapshot.ts";
 import { decodeKwsparse, encodeKwsparse, readKwsparse } from "../js/core/kwsparse.ts";
 import { IRQ_SYNC, Kernel } from "../js/core/kernel.ts";
@@ -765,6 +765,63 @@ test("HttpBase background: it waits while reads keep the image busy, and skips c
 		// Chunks 1-5 came lazily: the tier asks only for chunks 6-15.
 		assert.deepEqual(s.ranges.at(-1), [6 * CS, 4 * MiB]);
 		assert.deepEqual(b.read(4 * MiB - 4096, 4096), s.img.subarray(4 * MiB - 4096, 4 * MiB));
+	} finally {
+		await s.close();
+	}
+});
+
+/** HttpBaseOptions.cache in memory: one map of chunks per identity, and the ids it was asked for. */
+function memoryChunkCache() {
+	const images = new Map<string, Map<number, Uint8Array>>();
+	const ids: ChunkCacheId[] = [];
+	const factory = async (id: ChunkCacheId): Promise<ChunkCache> => {
+		ids.push(id);
+		const key = JSON.stringify(id);
+		if (!images.has(key)) images.set(key, new Map());
+		const m = images.get(key)!;
+		return { get: async (c) => m.get(c) ?? null, put: (c, data) => void m.set(c, data.slice()) };
+	};
+	return { factory, images, ids };
+}
+
+test("HttpBase chunk cache: a second open reads cached chunks without Range requests, and caches what it fetches", async () => {
+	const s = await rangeServer(4 * 1024 * KiB);
+	try {
+		const mc = memoryChunkCache();
+		const a = await HttpBase.open(s.url, { prefetch: false, readAhead: false, strict: true, cache: mc.factory });
+		await readSeq(a, s.img, 0, 2 * 1024 * KiB);
+		await settled(a);
+		assert.equal(a.stats.cacheHitBytes, 0);
+		assert.equal(a.stats.cacheMissBytes, 2 * 1024 * KiB - CS);
+		const before = s.ranges.length;
+		const b = await HttpBase.open(s.url, { prefetch: false, readAhead: false, strict: true, cache: mc.factory });
+		await readSeq(b, s.img, 0, 2 * 1024 * KiB);
+		// open()'s probe of the first chunk, and nothing for the cached reads
+		assert.equal(s.ranges.length - before, 1, `ranges ${JSON.stringify(s.ranges.slice(before))}`);
+		assert.equal(b.stats.cacheHitBytes, 2 * 1024 * KiB - CS);
+		await settled(b);
+		// past the cached part: fetched, and cached
+		await readSeq(b, s.img, 3 * 1024 * KiB, 3 * 1024 * KiB + CS);
+		assert.equal(b.stats.cacheMissBytes, CS);
+		assert.equal(b.stats.cacheHitBytes, 2 * 1024 * KiB - CS);
+		assert.deepEqual(mc.ids[0], { url: s.url, size: 4 * 1024 * KiB, validator: '"img"', chunkSize: CS });
+	} finally {
+		await s.close();
+	}
+});
+
+test("HttpBase chunk cache: a run with a cached chunk in its middle fetches the chunks around it; a failing cache is skipped", async () => {
+	const s = await rangeServer(4 * 1024 * KiB);
+	try {
+		const m = new Map<number, Uint8Array>([[3, s.img.slice(3 * CS, 4 * CS)]]);
+		const b = await HttpBase.open(s.url, { prefetch: false, readAhead: false, cache: async () => ({ get: async (c) => m.get(c) ?? null, put: () => {} }) });
+		const before = s.ranges.length;
+		assert.deepEqual(await b.read(2 * CS, 3 * CS), s.img.subarray(2 * CS, 5 * CS));
+		assert.deepEqual(s.ranges.slice(before), [[2 * CS, 3 * CS], [4 * CS, 5 * CS]]);
+		const bad = await HttpBase.open(s.url, { prefetch: false, readAhead: false, cache: async () => ({ get: () => Promise.reject(new Error("broken")), put: () => { throw new Error("broken"); } }) });
+		assert.deepEqual(await bad.read(CS, CS), s.img.subarray(CS, 2 * CS));
+		const none = await HttpBase.open(s.url, { prefetch: false, cache: () => Promise.reject(new Error("no OPFS")) });
+		assert.deepEqual(await none.read(CS, CS), s.img.subarray(CS, 2 * CS));
 	} finally {
 		await s.close();
 	}

@@ -155,6 +155,20 @@ or browser takes it over, and the older page stops sending. adb works while
 the page runs; a reload or a closed tab ends it, and `adb connect` again
 after the next boot. `?link=0` boots without the link.
 
+#### The image cache
+
+The chunks the page fetches of system and vendor (256 KiB each) are kept in
+the browser's origin private file system (js/web/chunk-cache.ts), so later
+boots read them locally instead of over the network. The cache is keyed on
+the image's URL, size and ETag: a rebuilt image (`m systemimage`) starts an
+empty one, which the next boot fills. Writes happen in the background and
+are dropped when too many are waiting, so a cache can take more than one
+boot to fill. If OPFS is missing or fails, the page reads over the network
+as before. The page asks for persistent storage so the browser does not
+evict the cache. The stats lines (and `stats.txt`) show `cache hit` and
+`miss` bytes per disk. `?cache=0` turns the cache off. To empty it, clear
+the site's data in the browser.
+
 ### Checking it from the console
 
 At the `console:/ $` prompt (hvc0), one at a time. The kernel:
