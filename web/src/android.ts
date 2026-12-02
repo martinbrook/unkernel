@@ -24,6 +24,11 @@
 // offers as "kwinput touchscreen" (BTN_TOUCH, INPUT_PROP_DIRECT). While the
 // canvas has focus, keys go to kwinput's keyboard by KeyboardEvent.code;
 // the console takes them otherwise.
+// The host link (linkHost(); server/adb.ts): a WebSocket to the dev server's
+// /android/link that carries the console to KW_ANDROID_DIR/console.log on
+// the dev server's machine, and adb: each connection to that machine's
+// 127.0.0.1:5555 comes here as a WebSocket of its own, piped to adbd on the
+// guest's vsock port 5555. The newest page's link wins; ?link=0 for none.
 import "@wterm/dom/src/terminal.css";
 import { WTerm } from "@wterm/dom";
 import { TERM_OPTIONS } from "./wterms.ts";
@@ -41,6 +46,7 @@ const num = (k: string, d: number) => { const v = Number(params.get(k)); return 
 const kernelName = params.get("kernel") ?? "kernel.wasm";
 const memoryMiB = num("mem", 1024), cpus = num("cpus", 2);
 const gpu = params.get("gpu") !== "0";
+const linked = params.get("link") !== "0";
 const [dispW, dispH] = (/^(\d+)x(\d+)$/.exec(params.get("display") ?? "") ?? [, "720", "1280"]).slice(1).map(Number) as [number, number];
 const url = (name: string) => new URL(`/android/${name}`, location.href).href;
 
@@ -68,6 +74,7 @@ const termReady = term.init();
 const decoder = new TextDecoder();
 function onOutput(bytes: Uint8Array) {
 	term.write(bytes);
+	hostLink.console(bytes);
 	// The console's tail (64 KiB), to find the prompt across chunks and for tests.
 	state.output = (state.output + decoder.decode(bytes, { stream: true })).slice(-65536);
 	if (state.shellMs === undefined && state.output.includes(PROMPT)) {
@@ -75,6 +82,88 @@ function onOutput(bytes: Uint8Array) {
 		status(`shell after ${(state.shellMs / 1000).toFixed(1)} s`);
 	}
 }
+
+/** adbd's vsock port in the guest (init.kw.rc). */
+const ADB_VSOCK_PORT = 5555;
+
+/**
+ * The host link: the console to the dev server (buffered while the link is
+ * down, up to 1 MiB), and adb from it once the kernel runs (attach()). A
+ * link the dev server drops comes back (resuming the console log) every
+ * 2 s; one a newer page replaced (4000) does not.
+ */
+const hostLink = (() => {
+	const wsUrl = (p: string) => new URL(p, location.href.replace(/^http/, "ws")).href;
+	let ws: WebSocket | null = null, vm: WorkerKernel | undefined, replaced = false;
+	let queued: Uint8Array<ArrayBuffer>[] = [], queuedBytes = 0;
+	const open = (resume: boolean) => {
+		const s = ws = new WebSocket(wsUrl(`/android/link${resume ? "?resume" : ""}`));
+		s.binaryType = "arraybuffer";
+		s.onopen = () => {
+			if (!resume) log("host link: console to the dev server's console.log, adb on its 127.0.0.1:5555");
+			for (const b of queued) s.send(b);
+			queued = [];
+			queuedBytes = 0;
+		};
+		s.onmessage = (e) => {
+			if (typeof e.data !== "string") return;
+			const m = JSON.parse(e.data) as { t: string; id: number };
+			if (m.t === "adb") void adb(m.id);
+		};
+		s.onclose = (e) => {
+			if (ws !== s) return;
+			ws = null;
+			if (e.code === 4000) {
+				replaced = true;
+				log("host link: a newer page took it over");
+			} else if (!state.exited) setTimeout(() => open(true), 2000);
+		};
+	};
+	const adb = async (id: number) => {
+		const s = new WebSocket(wsUrl(`/android/adb?id=${id}`));
+		s.binaryType = "arraybuffer";
+		const opened = new Promise((r) => { s.onopen = r; s.addEventListener("close", r); });
+		const connecting = vm?.vsock?.connect(ADB_VSOCK_PORT);
+		// What adb sends before the vsock connection is up waits in the chain.
+		let writes: Promise<unknown> = connecting ?? Promise.reject(new Error("no vsock"));
+		const writer = connecting?.then((c) => c.writable.getWriter());
+		s.onmessage = (e) => {
+			const b = new Uint8Array(e.data as ArrayBuffer);
+			writes = writes.then(() => writer!).then((w) => w.write(b));
+		};
+		const conn = await connecting?.catch((e: unknown) => {
+			log(`adb: ${(e as Error)?.message ?? e}`);
+		});
+		if (!conn) return s.close();
+		writes = writes.catch(() => s.close());
+		s.onclose = () => conn.close();
+		await opened;
+		void conn.closed.then(() => s.close());
+		const reader = conn.readable.getReader();
+		for (;;) {
+			const r = await reader.read().catch(() => ({ done: true as const, value: undefined }));
+			if (r.done || s.readyState !== WebSocket.OPEN) break;
+			s.send(new Uint8Array(r.value));
+		}
+		s.close();
+	};
+	return {
+		start() {
+			if (linked && !ws && !replaced) open(false);
+		},
+		attach(k: WorkerKernel) {
+			vm = k;
+		},
+		console(bytes: Uint8Array) {
+			if (!linked || replaced) return;
+			// A copy: the bytes may be a view of shared memory, which send() refuses.
+			if (ws?.readyState === WebSocket.OPEN) return ws.send(new Uint8Array(bytes));
+			if (queuedBytes > 1 << 20) return;
+			queued.push(new Uint8Array(bytes));
+			queuedBytes += bytes.length;
+		},
+	};
+})();
 
 /**
  * The canvas as Android's touchscreen and keyboard: one pointer (the first
@@ -182,6 +271,7 @@ async function boot() {
 	await termReady;
 	state.t0 = performance.now();
 	status("booting");
+	hostLink.start();
 	const timer = setInterval(showStats, 1000);
 	try {
 		const vm = state.vm = await createKernel({
@@ -191,6 +281,8 @@ async function boot() {
 			memoryMiB,
 			cpus,
 			worker: true,
+			// adbd's vsock, for the host link's adb
+			vsock: true,
 			// gl only for virtio-gpu 3D: Android has no kwbox, so no vtest
 			// forwarder to start (it would time out with a warning)
 			...(gpu ? { gpu: true, gl: { forwarder: false }, display: { width: dispW, height: dispH } } : {}),
@@ -204,6 +296,7 @@ async function boot() {
 			log,
 			onDiskError: (i, e) => log(`disk ${i}: ${(e as Error)?.message ?? e}`),
 		});
+		hostLink.attach(vm);
 		if (gpu) {
 			paintScreen(vm);
 			attachInput(vm);

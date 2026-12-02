@@ -51,7 +51,7 @@ import { execFileSync } from "node:child_process";
 import { createReadStream, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -59,6 +59,7 @@ import { defineConfig, type Plugin } from "vite";
 import { nitro } from "nitro/vite";
 import { pageSource, servedName } from "./scripts/kernel.ts";
 import { kernelPlugin } from "./scripts/kernel-plugin.ts";
+import { attachAndroidLink } from "./server/adb.ts";
 import { IMMUTABLE, distroReply } from "./server/range.ts";
 
 const require = createRequire(import.meta.url);
@@ -202,6 +203,8 @@ export default defineConfig({
 			name: "unkernel:android",
 			configureServer(server) {
 				server.middlewares.use(serveAndroid);
+				// /android/link and /android/adb: android.html's console to KW_ANDROID_DIR/console.log, adb on 127.0.0.1:5555 (server/adb.ts).
+				if (server.httpServer) attachAndroidLink(server.httpServer as Server, (m) => server.config.logger.info(m));
 			},
 		},
 		{
