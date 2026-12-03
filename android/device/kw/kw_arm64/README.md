@@ -261,7 +261,9 @@ The screen, if an older userdata has a timeout and it has gone to sleep:
 - One touch at a time (kwinput's touchscreen is single-touch): no pinch.
 - `input` and `svc` abort in the console shell (no BOOTCLASSPATH in its
   environment); use the `cmd` forms.
-- com.android.bluetooth crash-loops: there's no Bluetooth HAL.
+- No Bluetooth, camera or sensors: there are no HALs for them, and
+  `kw_unavailable_features.xml` takes their features out of
+  `handheld_core_hardware.xml`'s set, so the framework doesn't expect them.
 - The platform bpfloader still fails on timeInState, dmabufIter,
   fuseMedia, bpfLockContention and memevents. Nothing crashes on them yet.
 - netd: no `xt_quota2`.
