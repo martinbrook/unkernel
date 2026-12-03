@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 martin brook -->
+<!-- Features handheld_core_hardware.xml declares that kw has no hardware or
+     HAL for (SystemConfig drops them after reading every file). -->
+<permissions>
+    <!-- No Bluetooth HAL: with the feature, system_server's BluetoothService
+         requires com.android.bluetooth's adapter service, and on a stale
+         userdata its absence crash-loops system_server -->
+    <unavailable-feature name="android.hardware.bluetooth" />
+    <unavailable-feature name="android.hardware.bluetooth_le" />
+    <!-- No camera HAL -->
+    <unavailable-feature name="android.hardware.camera" />
+    <!-- No sensors HAL -->
+    <unavailable-feature name="android.hardware.sensor.accelerometer" />
+    <unavailable-feature name="android.hardware.sensor.compass" />
+</permissions>
