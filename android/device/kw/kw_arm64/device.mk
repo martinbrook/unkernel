@@ -82,6 +82,11 @@ PRODUCT_VENDOR_PROPERTIES += ro.lockscreen.disable.default=true
 # sleeping screen is a black canvas
 PRODUCT_PACKAGES += KwSettingsProviderOverlay
 
+# No shader cache priming at SurfaceFlinger's start: compiling RenderEngine's
+# shaders up front through virgl takes the slow CPUs from zygote early in the
+# boot, and the shaders are compiled when first used anyway
+PRODUCT_VENDOR_PROPERTIES += service.sf.prime_shader_cache=0
+
 # kwemu is a slow software CPU
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hw_timeout_multiplier=20 \
