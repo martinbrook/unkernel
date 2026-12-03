@@ -897,8 +897,10 @@ export class GpuRenderer {
 	drawFrame(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, force = false): boolean | null {
 		const s = this.#scanout;
 		if (!s) return null;
-		if (!this.#bitmap || (!force && this.#drawn === s.seq)) return false;
-		ctx.drawImage(this.#bitmap, 0, 0);
+		const b = this.#bitmap;
+		// An empty bitmap (a zero-size drawing buffer) cannot be drawn.
+		if (!b || !b.width || !b.height || (!force && this.#drawn === s.seq)) return false;
+		ctx.drawImage(b, 0, 0);
 		this.#drawn = s.seq;
 		return true;
 	}
