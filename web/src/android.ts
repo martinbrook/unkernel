@@ -65,7 +65,7 @@ const log = (m: string) => {
 };
 
 /** What the page knows of the run, for a look in the console or a test. */
-const state: { t0: number; shellMs?: number; exited?: string; disks: readonly DiskState[]; vm?: WorkerKernel; output: string; frames: number } = { t0: 0, disks: [], output: "", frames: 0 };
+const state: { t0: number; shellMs?: number; exited?: string; disks: readonly DiskState[]; vm?: WorkerKernel; output: string; frames: number; paintErrors: number; paintError?: string } = { t0: 0, disks: [], output: "", frames: 0, paintErrors: 0 };
 (globalThis as unknown as { android: typeof state }).android = state;
 
 const term = new WTerm($("term"), {
@@ -234,6 +234,17 @@ function paintScreen(vm: WorkerKernel) {
 	let image: ImageData | undefined, shown = -1, glForce = true;
 	const paint = () => {
 		if (state.exited) return;
+		// The next frame first: an error below (a frame that cannot be drawn)
+		// must not end the loop.
+		requestAnimationFrame(paint);
+		try {
+			draw();
+		} catch (e) {
+			state.paintError = String((e as Error)?.message ?? e);
+			if (state.paintErrors++ === 0) console.error("android: painting the screen failed", e);
+		}
+	};
+	const draw = () => {
 		const g = vm.gl?.gpu?.drawFrame(ctx, glForce);
 		if (g !== undefined && g !== null) {
 			if (g) { glForce = false; state.frames++; }
@@ -248,7 +259,6 @@ function paintScreen(vm: WorkerKernel) {
 				state.frames++;
 			}
 		} else vm.requestFrame();
-		requestAnimationFrame(paint);
 	};
 	requestAnimationFrame(paint);
 }
@@ -268,7 +278,7 @@ function showStats() {
 	const fetched = disks.reduce((n, d) => n + (d.http?.bytes ?? 0), 0);
 	const t = state.t0 ? `${((performance.now() - state.t0) / 1000).toFixed(1)} s` : "-";
 	const vm = state.vm, gs = vm?.gl?.gpu?.stats;
-	if (gpu) lines.push(`screen ${dispW}x${dispH}; ${state.frames} frames shown${gs ? `; virgl ${gs.commands} commands, ${gs.presents} presents, ${gs.errors} errors${gs.lastError ? ` (last: ${gs.lastError})` : ""}` : glUrl ? "; virgl not loaded yet" : "; this build has no virgl renderer"}`);
+	if (gpu) lines.push(`screen ${dispW}x${dispH}; ${state.frames} frames shown${state.paintErrors ? ` (paint errors ${state.paintErrors}, last: ${state.paintError})` : ""}${gs ? `; virgl ${gs.commands} commands, ${gs.presents} presents, ${gs.errors} errors${gs.lastError ? ` (last: ${gs.lastError})` : ""}` : glUrl ? "; virgl not loaded yet" : "; this build has no virgl renderer"}`);
 	lines.unshift(`kernel ${kernelName}, ${memoryMiB} MiB, ${cpus} CPU(s); running ${t}; shell ${state.shellMs === undefined ? "not yet" : `after ${(state.shellMs / 1000).toFixed(1)} s`}; fetched ${mib(fetched)} from the disks`);
 	$("stats").textContent = lines.join("\n");
 	hostLink.stats(lines.join("\n"));
