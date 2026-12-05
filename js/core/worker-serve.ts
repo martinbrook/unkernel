@@ -466,6 +466,7 @@ export function serveKernel(port: WorkerPort, options: ServeKernelOptions = {}):
 					shared?.onMode(mode); // a new frame buffer goes first
 					post({ t: "display", mode });
 				} : undefined,
+				onCursor: spec.gpu ? (cursor) => post({ t: "cursor", cursor }, cursor ? [cursor.rgba.buffer as ArrayBuffer] : undefined) : undefined,
 				onInput: spec.display ? (s) => post({ t: "input-state", mask: (s.keyboard ? 1 : 0) | (s.mouse ? 2 : 0) | (s.tablet ? 4 : 0) }) : undefined,
 				sound: sound ?? false,
 				soundIn: soundIn ?? false,

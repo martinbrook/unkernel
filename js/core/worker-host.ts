@@ -17,6 +17,7 @@ import { isDiskSpec, isNetSpec, startTailscale, type DiskSpec, type DiskState, t
 import type { TailscaleClient } from "./tailscale/client.ts";
 import { distroSpecOf, readOnlySpec, type DistroInfo } from "./distro.ts";
 import type { DisplayFrame, DisplayMode, DisplayOption, DisplaySize } from "./display.ts";
+import type { GpuCursor } from "./virtio-gpu.ts";
 import type { Evdev, InputState } from "./input.ts";
 import type { SoundInOption, SoundOption, SoundState } from "./sound.ts";
 import { cameraSourceCodecs, createCameraFrames, type CameraFormat, type CameraFrameStore, type CameraOption } from "./camera.ts";
@@ -151,6 +152,7 @@ export interface WorkerKernelOptions {
 	onDiskError?: (index: number, error: unknown) => void;
 	display?: DisplayOption;
 	onDisplay?: (mode: DisplayMode | null) => void;
+	onCursor?: (cursor: GpuCursor | null) => void;
 	onInput?: (state: InputState) => void;
 	sound?: SoundOption;
 	/** Capture: the source is asked here (SoundInBridge), the kernel's side is the worker's. */
@@ -231,6 +233,7 @@ export class WorkerKernel implements KernelHandle {
 	#displayOpt: DisplayOption | undefined;
 	#displaySize: string;
 	#onDisplay: ((mode: DisplayMode | null) => void) | undefined;
+	#onCursor: ((cursor: GpuCursor | null) => void) | undefined;
 	#onInput: ((state: InputState) => void) | undefined;
 	#evdev: RemoteEvdev | undefined;
 	#frames: FrameClient | undefined;
@@ -295,6 +298,7 @@ export class WorkerKernel implements KernelHandle {
 		this.#displayOpt = opts.display;
 		this.#displaySize = JSON.stringify(displayNow(opts.display, opts.log));
 		this.#onDisplay = opts.onDisplay;
+		this.#onCursor = opts.onCursor;
 		this.#onInput = opts.onInput;
 		const post = (m: ToWorker, transfer?: ArrayBuffer[]) => { if (!this.#result) endpoint.post(m, transfer); };
 		if (opts.shared) this.#shared = new SharedOwner(opts.shared, post);
@@ -461,6 +465,9 @@ export class WorkerKernel implements KernelHandle {
 		case "display":
 			this.#frames?.setMode(m.mode);
 			try { this.#onDisplay?.(m.mode); } catch {}
+			break;
+		case "cursor":
+			try { this.#onCursor?.(m.cursor); } catch {}
 			break;
 		case "input-state":
 			this.#evdev?.setMask(m.mask);
@@ -1219,7 +1226,7 @@ export async function createKernelInWorker(platform: Platform, opts: CreateKerne
 	const endpoint = platform.spawnWorker!();
 	const vm = new WorkerKernel(endpoint, {
 		onOutput: opts.onOutput, onProgress: progress, log, onDiskError: opts.onDiskError,
-		display: opts.display ?? (opts.gpu ? true : undefined), onDisplay: opts.onDisplay, onInput: opts.onInput, sound: opts.sound, soundRing, soundIn: opts.soundIn, soundInRing, camera: opts.camera, cameraFrames, cameraStore, cameraChunks, vsock: opts.vsock ?? true, shm: opts.shm, serial: opts.serial, bluetooth: opts.bluetooth, usb: opts.usb, shared,
+		display: opts.display ?? (opts.gpu ? true : undefined), onDisplay: opts.onDisplay, onCursor: opts.onCursor, onInput: opts.onInput, sound: opts.sound, soundRing, soundIn: opts.soundIn, soundInRing, camera: opts.camera, cameraFrames, cameraStore, cameraChunks, vsock: opts.vsock ?? true, shm: opts.shm, serial: opts.serial, bluetooth: opts.bluetooth, usb: opts.usb, shared,
 		console: consoleRing, gpu,
 	});
 	// A snapshot's host file systems are served here again before the worker resumes the kernel.

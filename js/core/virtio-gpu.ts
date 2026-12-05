@@ -9,8 +9,8 @@
 // physical size of the display option, fitted by fitGpuSize(); a change on
 // a running machine is a display event, displayChanged()), RESOURCE_CREATE_2D, RESOURCE_UNREF,
 // RESOURCE_ATTACH_BACKING and DETACH_BACKING, SET_SCANOUT,
-// TRANSFER_TO_HOST_2D, RESOURCE_FLUSH, and the cursor queue (taken and
-// ignored). No capsets (no VIRTIO_GPU_F_VIRGL), so Mesa in the guest uses
+// TRANSFER_TO_HOST_2D, RESOURCE_FLUSH, and the cursor queue (UPDATE_CURSOR:
+// onCursor). No capsets (no VIRTIO_GPU_F_VIRGL), so Mesa in the guest uses
 // software rendering on dumb buffers.
 //
 // Resources: a guest resource's pixels live in its backing, guest pages the
@@ -36,6 +36,16 @@
 // pixels here (DisplaySource.pixels() null: the picture is a GL texture
 // where the renderer runs, which presents it; GlHost), and SET_SCANOUT,
 // RESOURCE_FLUSH and RESOURCE_UNREF of it also go to the backend.
+//
+// The cursor (the CRTC's cursor plane): UPDATE_CURSOR names a 2D resource
+// (a KMS client's cursor buffer is a dumb one: Mesa's GBM makes
+// GBM_BO_USE_CURSOR buffers dumb, and the driver transfers it before the
+// update) and the hotspot; its pixels are read from the backing then and
+// handed to onCursor as RGBA, which the host shows as its own pointer.
+// Resource 0 hides it (null). MOVE_CURSOR is not passed on: the host's
+// pointer is where the mouse is, which is where the guest put it (the
+// tablet). A resource the 2D model does not have (a backend's) shows
+// nothing new.
 
 import { FOURCC_XRGB8888, type DisplayMode, type DisplaySize, type DisplaySource } from "./display.ts";
 import type { VirtioDeviceModel, VirtqBuffer, VirtqChain, Virtqueue } from "./virtio.ts";
@@ -172,12 +182,23 @@ export interface GpuDisplay {
 	setScanout(src: DisplaySource | null): void;
 }
 
+/** The cursor plane's picture (UPDATE_CURSOR): straight-alpha RGBA rows, and the hotspot. */
+export interface GpuCursor {
+	width: number;
+	height: number;
+	hotX: number;
+	hotY: number;
+	rgba: Uint8Array;
+}
+
 export interface VirtioGpuOptions {
 	memory: () => WebAssembly.Memory;
 	display: GpuDisplay;
 	backend?: GpuBackend;
 	/** A RESOURCE_FLUSH of the scanout's resource (the rectangle). */
 	onFlush?: (rect: Rect) => void;
+	/** The guest set a cursor image, or hid the cursor (null). */
+	onCursor?: (cursor: GpuCursor | null) => void;
 	log?: (msg: string) => void;
 }
 
@@ -211,6 +232,9 @@ export class VirtioGpu implements VirtioDeviceModel {
 	#display: GpuDisplay;
 	#backend: GpuBackend | undefined;
 	#onFlush: ((rect: Rect) => void) | undefined;
+	#onCursor: ((cursor: GpuCursor | null) => void) | undefined;
+	/** The cursor is hidden (told onCursor(null) last). */
+	#cursorHidden = false;
 	#log: (msg: string) => void;
 	#resources = new Map<number, Resource>();
 	/** Scanout 0: the resource and the rectangle shown, or null. */
@@ -234,6 +258,7 @@ export class VirtioGpu implements VirtioDeviceModel {
 		this.#display = opts.display;
 		this.#backend = opts.backend;
 		this.#onFlush = opts.onFlush;
+		this.#onCursor = opts.onCursor;
 		this.#log = opts.log ?? (() => {});
 	}
 
@@ -296,6 +321,7 @@ export class VirtioGpu implements VirtioDeviceModel {
 		this.#fenceTail = null;
 		this.#pending = 0;
 		this.#backend?.reset?.();
+		this.#cursor(null);
 	}
 
 	blocker(): string {
@@ -330,7 +356,20 @@ export class VirtioGpu implements VirtioDeviceModel {
 			// Cursor commands: no answer but the buffer back.
 			for (let c = q.pop(); c; c = q.pop()) {
 				this.stats.cursor++;
+				const req = q.read(c, HDR + 32);
 				q.push(c, 0);
+				// struct virtio_gpu_update_cursor: the header, pos (scanout, x, y, padding), resource, hot_x, hot_y.
+				if (req.length < HDR + 28) continue;
+				const v = new DataView(req.buffer, req.byteOffset, req.byteLength);
+				if (v.getUint32(0, true) !== GPU_CMD.UPDATE_CURSOR) continue;
+				const id = v.getUint32(HDR + 16, true);
+				const res = id ? this.#resources.get(id) : undefined;
+				if (id && !res) continue;
+				try {
+					this.#cursor(res ? { res, hotX: v.getUint32(HDR + 20, true), hotY: v.getUint32(HDR + 24, true) } : null);
+				} catch (e) {
+					this.#log(`[host] virtio-gpu: cursor: ${(e as Error)?.message ?? e}`);
+				}
 			}
 			return;
 		}
@@ -599,6 +638,33 @@ export class VirtioGpu implements VirtioDeviceModel {
 			mode: { width: s.rect.width, height: s.rect.height, stride: s.rect.width * 4, format: FOURCC_XRGB8888 },
 			pixels: () => null,
 		});
+	}
+
+	/** Hand the cursor's picture (read from the backing now) to onCursor; null hides it. */
+	#cursor(c: { res: Resource; hotX: number; hotY: number } | null): void {
+		if (!this.#onCursor) return;
+		if (!c) {
+			if (this.#cursorHidden) return;
+			this.#cursorHidden = true;
+			return this.#onCursor(null);
+		}
+		const { res } = c, order = FORMATS[res.format];
+		if (!order || !res.backing?.length || res.width > 256 || res.height > 256) return;
+		// The same buffer again is a new picture too (the driver transferred it first).
+		this.#cursorHidden = false;
+		const n = res.width * res.height * 4, raw = new Uint8Array(n), rgba = new Uint8Array(n);
+		this.#gather(res, new Uint8Array(this.#memory().buffer), 0, raw, 0, n);
+		// The byte that is neither B, G nor R is alpha, also in an X format:
+		// the driver makes every dumb resource XRGB, and the cursor plane's
+		// framebuffer on it is ARGB8888 (the only format the plane takes).
+		const a = 6 - order[0] - order[1] - order[2];
+		for (let i = 0; i < n; i += 4) {
+			rgba[i] = raw[i + order[2]]!;
+			rgba[i + 1] = raw[i + order[1]]!;
+			rgba[i + 2] = raw[i + order[0]]!;
+			rgba[i + 3] = raw[i + a]!;
+		}
+		this.#onCursor({ width: res.width, height: res.height, hotX: Math.min(c.hotX, res.width - 1), hotY: Math.min(c.hotY, res.height - 1), rgba });
 	}
 
 	/**

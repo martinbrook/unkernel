@@ -15,6 +15,7 @@ import type { DiskSpec, DiskState, NetSpec, SkippedDisk } from "./devices.ts";
 import type { NetTunnelConfig } from "./net-tunnel.ts";
 import type { DistroInfo } from "./distro.ts";
 import type { DisplayMode, DisplaySize } from "./display.ts";
+import type { GpuCursor } from "./virtio-gpu.ts";
 import type { SoundEvent, SoundFormat, SoundState } from "./sound.ts";
 import type { CameraFormat } from "./camera.ts";
 import type { CameraCodec } from "./camera-pixels.ts";
@@ -247,6 +248,7 @@ export type FromWorker =
 	| { t: "disk-result"; id: number; ok: true; value?: unknown } | { t: "disk-result"; id: number; ok: false; error: string }
 	/** A program opened the display or changed its mode, or the last one closed it (null). */
 	| { t: "display"; mode: DisplayMode | null }
+	| { t: "cursor"; cursor: GpuCursor | null }
 	/** The evdev open mask changed (InputHost.mask). */
 	| { t: "input-state"; mask: number }
 	/**

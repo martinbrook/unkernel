@@ -48,7 +48,7 @@ import { IRQ_USB, UsbDevice } from "./usb.ts";
 import { HOLD_CLOCK_LAG_MS, SNAPSHOT_COMMIT_TIMEOUT_MS, SnapshotCommitError, awakeTimeout, copySnapshotMemory, restoreSnapshotMemory, snapshotCpuMismatch, snapshotDeviceMismatch, snapshotDiskMismatch, type DeviceSnapshots, type KernelSnapshot, type SnapshotOptions } from "./snapshot.ts";
 import { SMP_PATCH_SECTION } from "./kpatch.ts";
 import { VirtioHost } from "./virtio.ts";
-import { VirtioGpu, type GpuBackend } from "./virtio-gpu.ts";
+import { VirtioGpu, type GpuBackend, type GpuCursor } from "./virtio-gpu.ts";
 import { VsockDevice } from "./vsock.ts";
 import { STACK_DROPPED, WasiHost, dropStack, stackDropped } from "./wasi.ts";
 import { errorText } from "./output.ts";
@@ -168,6 +168,8 @@ export interface KernelConfig {
 	display?: DisplayOption;
 	/** A guest program opened the display (its mode), or the last one closed it (null). */
 	onDisplay?: (mode: DisplayMode | null) => void;
+	/** With `gpu`: a KMS client set the cursor plane's picture, or hid it (null); virtio-gpu.ts. */
+	onCursor?: (cursor: GpuCursor | null) => void;
 	/**
 	 * With a display, the guest also gets a keyboard and a mouse (kwinput,
 	 * evdev). Called when some program opens or the last one closes them.
@@ -548,7 +550,7 @@ export class Kernel {
 		this.bluetooth = new BluetoothDevice({ enabled: opts.bluetooth, memory: () => this.memory, raise: () => this.raiseIrq(IRQ_BT), send: opts.onBluetooth });
 		this.usb = new UsbDevice({ ports: opts.usbPorts, memory: () => this.memory, raise: () => this.raiseIrq(IRQ_USB) });
 		if (opts.gpu) {
-			const gpu = new VirtioGpu({ memory: () => this.memory, display: this.display, backend: opts.gpuBackend, log: this.log });
+			const gpu = new VirtioGpu({ memory: () => this.memory, display: this.display, backend: opts.gpuBackend, onCursor: opts.onCursor, log: this.log });
 			this.virtio.add(gpu);
 			gpu.configNotifier = () => this.virtio.configChanged(gpu);
 			this.gpu = gpu;

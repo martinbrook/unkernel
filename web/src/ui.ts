@@ -178,7 +178,7 @@ export function createUi(cfg: Config) {
 		distro: cfg.distro ? { name: cfg.distro.name, image: cfg.distro.imageId ?? "", url: cfg.distro.url } : null,
 		ctrl: false, keysOn: false, pasteOpen: false, ask: null, paused: false, prefix: false,
 		fontPref, fontSize: cfg.fontSize, theme: themePref(store("theme")), shownTheme: "dark", termTheme: themePref(store("termtheme")), termGlass: termGlassPref(store("termglass")), copyText: null,
-		display: { attached: false, width: 0, height: 0, keyboard: false, mouse: false, tablet: false,
+		display: { attached: false, width: 0, height: 0, keyboard: false, mouse: false, tablet: false, cursor: null,
 			rotate: store("fbRotate") === "1", layout: padLayout(store("padLayout")),
 			touchMode: store("touchMode") === "trackpad" ? "trackpad" : "mouse",
 			controls: store("padHidden") !== "1" },

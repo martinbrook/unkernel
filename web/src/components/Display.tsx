@@ -26,9 +26,10 @@
 // - mouse, absolute: while a program has the tablet (event2) open, e.g. X,
 //   the pointer over the canvas is sent as absolute positions (the canvas's
 //   on-screen rectangle is the whole picture), buttons and the wheel go to
-//   the tablet, the host cursor is hidden over the picture (the guest draws
-//   its own), and nothing locks. A drag keeps going outside it (pointer
-//   capture) and ends at the release. This wins when a program has both
+//   the tablet, the host cursor over the picture is the guest's cursor plane
+//   (virtio-gpu's UPDATE_CURSOR, display.ts onCursor) or else hidden (the
+//   guest draws its own), and nothing locks. A drag keeps going outside it
+//   (pointer capture) and ends at the release. This wins when a program has both
 //   mice open;
 // - mouse, relative: otherwise, with the evdev mouse open (games), a click
 //   on the canvas takes pointer lock (desktop); motion, buttons and the
@@ -143,7 +144,7 @@ function Content({ opts, host, d, shown, turned, covering, portrait, pads }: {
 	return (
 		<>
 			<Backdrop />
-			<Picture opts={opts} aw={box.w} ah={box.h} rot={turned} live={shown} width={d.width} height={d.height} mouse={d.mouse} tablet={d.tablet} touchMode={d.touchMode} />
+			<Picture opts={opts} aw={box.w} ah={box.h} rot={turned} live={shown} width={d.width} height={d.height} mouse={d.mouse} tablet={d.tablet} cursor={d.cursor} touchMode={d.touchMode} />
 			{opts.touch && (
 				<Pad opts={opts} rot={turned} covering={covering} portrait={portrait} rotate={d.rotate} layout={d.layout} tablet={d.tablet} touchMode={d.touchMode} controls={d.controls} pads={pads} />
 			)}
@@ -184,8 +185,8 @@ function Backdrop() {
 }
 
 // ---- picture ------------------------------------------------------------------
-function Picture({ opts, aw, ah, rot, live, width, height, mouse, tablet, touchMode }: {
-	opts: DisplayUiOptions; aw: number; ah: number; rot: boolean; live: boolean; width: number; height: number; mouse: boolean; tablet: boolean; touchMode: TouchMode;
+function Picture({ opts, aw, ah, rot, live, width, height, mouse, tablet, cursor, touchMode }: {
+	opts: DisplayUiOptions; aw: number; ah: number; rot: boolean; live: boolean; width: number; height: number; mouse: boolean; tablet: boolean; cursor: string | null; touchMode: TouchMode;
 }) {
 	const ref = useRef<HTMLCanvasElement>(null);
 	const absolute = () => !!evdev()?.tabletOpen;
@@ -339,10 +340,11 @@ function Picture({ opts, aw, ah, rot, live, width, height, mouse, tablet, touchM
 					width: cw, height: ch, left: Math.floor((aw - cw) / 2), top: Math.floor((ah - ch) / 2),
 					imageRendering: sharp ? "pixelated" : "auto",
 					// Pointer input only while a program reads a mouse (relative or the
-					// tablet); otherwise taps go through. With the tablet the guest
-					// draws the cursor, so the host's is hidden there.
+					// tablet); otherwise taps go through. With the tablet the host's
+					// cursor is the guest's cursor plane (virtio-gpu) where it set one,
+					// else hidden: the guest draws its own.
 					pointerEvents: mouse || tablet ? "auto" : "none",
-					cursor: tablet ? "none" : undefined,
+					cursor: tablet ? cursor ?? "none" : undefined,
 				}}
 				onDoubleClick={(e) => e.preventDefault()}
 				onContextMenu={(e) => { if (pointerLocked() || absolute() || opts.touch) e.preventDefault(); }}

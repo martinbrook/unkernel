@@ -34,6 +34,7 @@ export type { BootFailStage, BytesSource, DownloadProgress, KernelSource, LoadOp
 export { JitHost, jitFma, jitSimd, jitTail, jitWideMul } from "./jit.ts";
 export { DEFAULT_DISPLAY_SIZE, DisplayHost, FOURCC_XRGB8888, frameToPpm, xrgbToRgba } from "./display.ts";
 export type { DisplayFrame, DisplayHostOptions, DisplayMode, DisplayOption, DisplaySize, DisplayStats } from "./display.ts";
+export type { GpuCursor } from "./virtio-gpu.ts";
 export { ABS_MAX, ABS_X, ABS_Y, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, DOM_CODE_TO_LINUX, EV_ABS, EV_KEY, EV_REL, EV_SYN, INPUT_KEYBOARD, INPUT_MOUSE, INPUT_TABLET, InputHost, REL_WHEEL, REL_X, REL_Y, domButtonToLinux, domCodeToLinux } from "./input.ts";
 export type { Evdev, InputHostOptions, InputState, InputStats } from "./input.ts";
 export { SOUND_FORMAT_S16_LE, SOUND_FORMAT_U8, SoundHost, convertPcm, floatToPcm, pcmToFloat32, wavHeader } from "./sound.ts";

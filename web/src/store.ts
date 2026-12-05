@@ -36,6 +36,13 @@ export interface DisplayState {
 	keyboard: boolean;
 	mouse: boolean;
 	tablet: boolean;
+	/**
+	 * The guest's cursor (virtio-gpu's cursor plane) as a CSS cursor over the
+	 * picture while a program reads the tablet: an image with its hotspot, or
+	 * "none" when the guest hid it; null while the guest set none (the
+	 * guest then draws its own, so the host's is hidden).
+	 */
+	cursor: string | null;
 	/** Touch devices: draw the display a quarter turn round over the page while the page is portrait (kept in localStorage). */
 	rotate: boolean;
 	/** Touch devices: the buttons' layout (kept in localStorage). */

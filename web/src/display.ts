@@ -67,7 +67,7 @@
 //   terminal resize; offerSize() covers the rest.
 import type { AppMeta } from "./apps/types.ts";
 import { DisplayIcon } from "./components/icons.tsx";
-import { KernelInstance, domCodeToLinux, type WorkerKernel, type DisplayMode, type InputState } from "./sdk.ts";
+import { KernelInstance, domCodeToLinux, type WorkerKernel, type DisplayMode, type GpuCursor, type InputState } from "./sdk.ts";
 import { inTerminal, ownsKeys } from "./focus.ts";
 import { APPLE } from "./keys.ts";
 import { useSyncExternalStore } from "react";
@@ -92,7 +92,17 @@ export interface DisplayUi {
 	/** The size to offer the guest: the Display window's content box (or the one it would open at), in CSS pixels. */
 	size(): { width: number; height: number; dpi: number };
 	onDisplay(mode: DisplayMode | null): void;
+	onCursor(cursor: GpuCursor | null): void;
 	onInput(state: InputState): void;
+}
+
+/** The guest's cursor picture as a CSS cursor value (a PNG data URL with the hotspot). */
+function cssCursor(c: GpuCursor): string {
+	const canvas = document.createElement("canvas");
+	canvas.width = c.width;
+	canvas.height = c.height;
+	canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(c.rgba), c.width, c.height), 0, 0);
+	return `url(${canvas.toDataURL("image/png")}) ${c.hotX} ${c.hotY}, none`;
 }
 
 /** The Display window's WM id. */
@@ -430,13 +440,17 @@ export function createDisplayUi(opts: DisplayUiOptions): DisplayUi {
 		},
 		onDisplay(mode) {
 			if (!mode) {
-				$.set((s) => ({ display: { ...s.display, attached: false } }));
+				$.set((s) => ({ display: { ...s.display, attached: false, cursor: null } }));
 				closeWindow();
 				return;
 			}
 			const was = $.get().display.attached;
 			$.set((s) => ({ display: { ...s.display, attached: true, width: mode.width, height: mode.height } }));
 			if (!was || !wm.get(DISPLAY_WIN)) openWindow();
+		},
+		onCursor(cursor) {
+			const css = cursor ? cssCursor(cursor) : "none";
+			$.set((s) => ({ display: { ...s.display, cursor: css } }));
 		},
 		onInput(state) {
 			$.set((s) => ({ display: { ...s.display, keyboard: state.keyboard, mouse: state.mouse, tablet: state.tablet } }));

@@ -1922,7 +1922,7 @@ export function start(): void {
 			cmdline: cfg.cmdline, memoryMiB: cfg.memMiB, memoryFallbackMiB: cfg.memFallbackMiB, jit: cfg.jit,
 			consoleSize: { cols: term.cols, rows: term.rows },
 			onOutput: consoleWrite, log, onProgress,
-			display: cfg.display ? display.size : false, onDisplay: display.onDisplay, onInput: display.onInput,
+			display: cfg.display ? display.size : false, onDisplay: display.onDisplay, onCursor: display.onCursor, onInput: display.onInput,
 			// The sink and sources are media.ts's, which the Sound and media applet follows.
 			sound: cfg.sound ? soundOut(log) : false, // Web Audio (js/web/audio.ts), ?sound=0
 			soundIn: cfg.mic ? micIn(log) : false, // the microphone (js/web/audio-in.ts), asked for at the first recording; ?mic=0

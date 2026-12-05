@@ -15,7 +15,11 @@
  * of the picture, made known with DIRTYFB (a damage clip, which virtio_gpu
  * transfers alone). It
  * prints one line per step, "kms-dumb: ready WxH" when the
- * picture is complete, holds the CRTC for SECONDS and exits (which removes
+ * picture is complete, then sets a 64x64 cursor (a dumb buffer with the
+ * legacy CURSOR2 ioctl: ARGB, its left half red at alpha 0x80, the right
+ * half transparent, hotspot (5, 7)) and prints "kms-dumb: cursor set",
+ * holds the CRTC for SECONDS, hides the cursor ("kms-dumb: cursor hidden")
+ * and exits (which removes
  * the framebuffer and turns the CRTC off). With CPU it first moves itself
  * there (sched_setaffinity), so that on an SMP kernel its ioctls run on that
  * CPU. Exit status 0 on success.
@@ -211,8 +215,47 @@ int main(int argc, char **argv)
 	if (xioctl(fd, DRM_IOCTL_MODE_DIRTYFB, &dirty, "DIRTYFB"))
 		return 1;
 	printf("kms-dumb: ready %ux%u\n", w, h);
-	fflush(stdout);
-	sleep(hold);
+
+	/* The cursor plane: UPDATE_CURSOR on the cursor queue (virtio-gpu.ts onCursor). */
+	{
+		struct drm_mode_create_dumb ccd = { .width = 64, .height = 64, .bpp = 32 };
+		struct drm_mode_map_dumb cmd = { 0 };
+		struct drm_mode_cursor2 cur = { 0 };
+		uint32_t *cp;
+
+		if (xioctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &ccd, "CREATE_DUMB cursor"))
+			return 1;
+		cmd.handle = ccd.handle;
+		if (xioctl(fd, DRM_IOCTL_MODE_MAP_DUMB, &cmd, "MAP_DUMB cursor"))
+			return 1;
+		cp = mmap(NULL, ccd.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, cmd.offset);
+		if (cp == MAP_FAILED) {
+			printf("kms-dumb: mmap cursor FAILED: %s\n", strerror(errno));
+			return 1;
+		}
+		for (y = 0; y < 64; y++)
+			for (x = 0; x < 64; x++)
+				cp[y * (ccd.pitch / 4) + x] = x < 32 ? 0x80ff0000 : 0;
+		cur.flags = DRM_MODE_CURSOR_BO | DRM_MODE_CURSOR_MOVE;
+		cur.crtc_id = crtcs[0];
+		cur.x = 100;
+		cur.y = 50;
+		cur.width = 64;
+		cur.height = 64;
+		cur.handle = ccd.handle;
+		cur.hot_x = 5;
+		cur.hot_y = 7;
+		if (xioctl(fd, DRM_IOCTL_MODE_CURSOR2, &cur, "CURSOR2"))
+			return 1;
+		printf("kms-dumb: cursor set\n");
+		fflush(stdout);
+		sleep(hold);
+		cur.flags = DRM_MODE_CURSOR_BO;
+		cur.handle = 0;
+		if (xioctl(fd, DRM_IOCTL_MODE_CURSOR2, &cur, "CURSOR2 hide"))
+			return 1;
+		printf("kms-dumb: cursor hidden\n");
+	}
 	printf("kms-dumb: done\n");
 	return 0;
 }

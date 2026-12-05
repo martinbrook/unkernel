@@ -810,8 +810,9 @@ gives the DRM nodes udev's groups and modes (kernel/guest.md).
   them; fewer on a GPU with more WebGL extensions) and the
   `GL_TEXTURE_SWIZZLE_R` probe of patch 9.
 - Not done: blob resources and host-visible memory (no coherent buffer
-  maps), Venus, dumb buffers used by 3D contexts, the cursor plane (taken
-  and ignored). On
+  maps), Venus, dumb buffers used by 3D contexts, a cursor on a 3D
+  resource (the 2D model's dumb cursors are shown: kernel/devices.md,
+  Cursor plane). On
   SMP only a short check: `page-check.mjs --cpus 0` (the page's default, 4
   CPUs, worker mode; 2026-11-21) ran `eglinfo -B -p gbm` on virgl and
   kmscube at 55 to 57 fps; the 2D device: `test/gpu/check.mjs --cpus 2`.

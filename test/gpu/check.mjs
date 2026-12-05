@@ -13,6 +13,9 @@
 //    scanout's host copy) is glimmer's test pattern with a white 64x64
 //    square at (16, 16) that it painted after the modeset, pixel for pixel
 //    (the square arrives with the DIRTYFB transfer);
+//  - the cursor kms-dumb then sets (CURSOR2: a 64x64 dumb buffer, left half
+//    red at alpha 0x80, right half transparent, hotspot (5, 7)) reaches
+//    onCursor as that picture in RGBA, and hiding it as null;
 //  - a snapshot is refused then (the device holds resources), and taken
 //    once the program has exited and the display is back to kwfb (no frame);
 //  - a display size change (vm.updateDisplaySize()) reaches a running KMS
@@ -105,7 +108,10 @@ for (const name of ["kms-dumb", "kms-hotplug"]) {
 }
 
 const log = [];
+/** What onCursor got, in order (draw() empties it). */
+const cursors = [];
 const boot = (restore, w = W, h = H) => createKernel({
+	onCursor: (c) => cursors.push(c),
 	kernel: opt("kernel"), cpus: opt("cpus") ? Number(opt("cpus")) : undefined,
 	gpu: true, display: { width: w, height: h, dpi },
 	mounts: { "/mnt/gpu": { fs: nodeFs(dir), readOnly: true } },
@@ -117,6 +123,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Run kms-dumb on `vm` and check its lines, the frame while it holds the CRTC, a refused snapshot then, and the state after. */
 async function draw(vm, label, W, H) {
 	const sh = (cmd) => vm.exec("sh", ["-c", cmd]);
+	cursors.length = 0;
 	const run = sh(`/mnt/gpu/kms-dumb /dev/dri/card0 4${opt("pin") !== undefined ? ` ${Number(opt("pin"))}` : ""}`);
 	// Wait for the picture: the modeset's flush and the DIRTYFB one.
 	const gpu = vm.kernel.gpu;
@@ -151,6 +158,14 @@ async function draw(vm, label, W, H) {
 		if (diff) fail(`${label}: ${diff}`);
 		else note(`${label}: frame ${W}x${H} matches the pattern and the square`);
 	}
+	// The cursor: set (the picture, straight alpha, and the hotspot), then hidden.
+	const set = cursors.find((c) => c), px = (c, x, y) => [...c.rgba.subarray((y * c.width + x) * 4, (y * c.width + x) * 4 + 4)].join(",");
+	if (!/kms-dumb: cursor hidden/.test(r.stdout)) fail(`${label}: kms-dumb did not set and hide its cursor`);
+	else if (!set) fail(`${label}: no cursor reached onCursor (${gpu.stats.cursor} cursor commands)`);
+	else if (set.width !== 64 || set.height !== 64 || set.hotX !== 5 || set.hotY !== 7 || px(set, 0, 0) !== "255,0,0,128" || px(set, 31, 63) !== "255,0,0,128" || px(set, 40, 10) !== "0,0,0,0")
+		fail(`${label}: cursor ${set.width}x${set.height} hot (${set.hotX}, ${set.hotY}), (0,0) ${px(set, 0, 0)}, (40,10) ${px(set, 40, 10)}; want 64x64 hot (5, 7), 255,0,0,128 and 0,0,0,0`);
+	else if (cursors.at(-1) !== null) fail(`${label}: the hidden cursor did not reach onCursor as null`);
+	else note(`${label}: cursor 64x64 hot (5, 7) as drawn, then hidden`);
 	if (frame && !/virtio-gpu resources/.test(refused)) fail(`${label}: snapshot while held: ${refused || "no error"}, want a refusal over virtio-gpu resources`);
 	else if (frame) note(`${label}: snapshot while held refused: ${refused}`);
 

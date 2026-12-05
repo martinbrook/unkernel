@@ -19,7 +19,7 @@ import { inlineShm, type Shm, type ShmClient, type ShmStats } from "./shm.ts";
 import { SerialHost, serialPorts, type Serial, type SerialOption, type SerialStats } from "./serial.ts";
 import { BluetoothHost, type Bluetooth, type BluetoothOption, type BluetoothStats } from "./bluetooth.ts";
 import { UsbHost, UsbWorkerSide, attachUsbBackends, usbPorts, type Usb, type UsbOption, type UsbStats } from "./usb.ts";
-import type { GpuBackend, VirtioGpuStats } from "./virtio-gpu.ts";
+import type { GpuBackend, GpuCursor, VirtioGpuStats } from "./virtio-gpu.ts";
 import { attachOn, connectOn, execOn, spawnOn, ttySessions, watchDefaultUser, type AttachOptions, type ConnectOptions, type ExecOptions, type ExecResult, type GuestSocket, type PipeOptions, type Pty, type PtyOptions, type Subprocess, type TtySessionSnapshot } from "./tty.ts";
 import { fetchOver } from "./http.ts";
 import { CommandTable, parseCommands, type CommandsOption, type HostCommand } from "./commands.ts";
@@ -190,6 +190,8 @@ export interface CreateKernelOptions {
 	display?: DisplayOption;
 	/** A guest program opened the display or changed its mode (the mode), or the last one closed it (null). */
 	onDisplay?: (mode: DisplayMode | null) => void;
+	/** With `gpu`: the guest set the cursor plane's picture (straight-alpha RGBA and its hotspot), or hid it (null); show it as the host's pointer over the display (virtio-gpu.ts). */
+	onCursor?: (cursor: GpuCursor | null) => void;
 	/**
 	 * With a display the guest also gets a keyboard and a mouse (evdev,
 	 * /dev/input/event0 and event1). Called when a program opens or the
@@ -1329,6 +1331,7 @@ export async function createKernelOn(platform: Platform, opts: CreateKernelOptio
 			restore: opts.restore,
 			display: opts.display ?? (opts.gpu ? true : undefined),
 			onDisplay: opts.onDisplay,
+			onCursor: opts.onCursor,
 			onInput: opts.onInput,
 			sound: opts.sound,
 			soundIn: opts.soundIn,

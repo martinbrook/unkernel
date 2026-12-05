@@ -438,6 +438,21 @@ context; gl.md, The DRM path). Without it Mesa falls back to software.
 There is no udev: the kw layer's rc gives `card*` to video (0660) and
 `renderD*` to everyone (0666), as udev's rules do (guest.md).
 
+- Cursor plane: UPDATE_CURSOR on the cursor queue names a dumb resource
+  (Mesa's GBM makes GBM_BO_USE_CURSOR buffers dumb; the driver transfers
+  one before it shows it) and a hotspot. The host reads the 64x64
+  picture from the backing (always with alpha: every dumb resource is
+  XRGB on the device, the plane's framebuffer ARGB8888) and hands it to
+  `onCursor` as RGBA (createKernel's option, the worker's "cursor"
+  message); resource 0 is null. The page shows it as the CSS cursor over
+  the display while a program reads the tablet (web/src/display.ts
+  onCursor, Display.tsx), so the guest's pointer costs no repaint there:
+  mutter with a hardware cursor moves a plane instead of redrawing its
+  stage (GNOME OS, 2026-12-05, headless Chromium on the dev host: its main
+  thread 1 to 3% of a CPU while the mouse moved, 6 to 20% with
+  MUTTER_DEBUG_DISABLE_HW_CURSORS=1). MOVE_CURSOR is not passed on: the
+  host's pointer is where the mouse is, which is where the tablet put the
+  guest's.
 - Display size: the connector's one mode is the host's EDID mode (the
   host's display size, preferred). A size change on the host is the
   config space's VIRTIO_GPU_EVENT_DISPLAY with a config interrupt
@@ -490,8 +505,9 @@ There is no udev: the kw layer's rc gives `card*` to video (0660) and
   DRM_FBDEV_EMULATION, DRM_PANIC, DRM_DDC, DRM_HDMI_INFOFRAMES,
   DRM_PANEL_BRIDGE, NET_DEVMEM.
 - Check: `node test/gpu/check.mjs` (a dumb-buffer client,
-  `test/gpu/kms-dumb.c`, against the host's frame, and display size
-  changes heard by `test/gpu/kms-hotplug.c`; testing.md).
+  `test/gpu/kms-dumb.c`, against the host's frame and its cursor set and
+  hidden through onCursor, and display size changes heard by
+  `test/gpu/kms-hotplug.c`; testing.md).
 
 ## kwserial (serial ports)
 
