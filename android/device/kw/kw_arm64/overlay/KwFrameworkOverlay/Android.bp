@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 martin brook
+
+// The framework's (package android) resources for kw: a navigation bar
+// (AOSP's default is none; devices turn it on, as Cuttlefish's phone overlay).
+runtime_resource_overlay {
+    name: "KwFrameworkOverlay",
+    resource_dirs: ["res"],
+    vendor: true,
+    sdk_version: "current",
+}

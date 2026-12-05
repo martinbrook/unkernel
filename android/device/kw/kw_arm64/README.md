@@ -251,6 +251,10 @@ The screen, if an older userdata has a timeout and it has gone to sleep:
 - `ro.lockscreen.disable.default=true`: no keyguard. With the lock screen up
   and no touch input yet, the keyguard turns the display off about 10 s
   after each wake.
+- `KwFrameworkOverlay` (`overlay/`, a static RRO in vendor on the framework):
+  `config_showNavigationBar`, with three-button navigation. AOSP shows no
+  navigation bar unless the device turns it on, and the page has no back or
+  home key.
 - `KwSettingsProviderOverlay` (`overlay/`, a static RRO in vendor):
   SettingsProvider's `def_screen_off_timeout` is 2147483647, so the screen
   never times out. A default only applies to a new settings database: a
