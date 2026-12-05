@@ -506,7 +506,11 @@ layer: boot to a prompt 0.25 s (Alpine) and 0.32 s (Debian) from
   sysupdate /usr image for arm64 (pinned in `pins.sh`, GNOME 51 stable),
   flattened into a whole root, since its UKI, initrd, TPM2 root and verity
   have no counterpart here: /usr as published (without kernel modules and
-  firmware), links /bin, /sbin, /lib into it, /etc copied from its base
+  firmware), links /bin, /sbin, /lib into it (and where the kw layer has a
+  directory that is a link here, `usr/sbin` -> bin and
+  `usr/share/vulkan/icd.d`, a directory of links instead: the layer's
+  directory would hide the link in the root overlay, and with it
+  `/usr/sbin/useradd`), /etc copied from its base
   config confext, empty top-level directories for systemd-tmpfiles. The
   upstream image is LZ4 EROFS, which this kernel cannot read: the build
   extracts it as root (`sudo -n`, the pinned fsck.erofs) into a tarball

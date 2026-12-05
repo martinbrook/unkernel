@@ -12,6 +12,8 @@
 #                             is, but /usr/lib/modules and /usr/lib/firmware
 #                             (unkernel's kernel is in the bundle)
 #   /bin /sbin /lib /lib64    links into /usr, where /usr has them
+#   /usr/sbin and the like    directories of links where the image has a
+#                             link and the kw layer a directory (below)
 #   /etc                      the base config confext's etc
 #                             (/usr/lib/confexts/gnomeos-base-config/etc),
 #                             copied, then rootfs/etc (the kw units, below)
@@ -132,5 +134,30 @@ mkdir -p "$w/multi-user.target.wants"
 for u in kw-rc.service kw-net.service kw-console.service kwtty-serve.service; do
 	ln -sfn "../$u" "$w/multi-user.target.wants/$u"
 done
+
+# Where the kw layer (the base's /kw/layer, above this image in the root
+# overlay) has a directory that is a symlink here, the layer's directory
+# hides the link and all behind it: /usr/sbin -> bin left only kw-overlay
+# in /usr/sbin (accountsservice's /usr/sbin/useradd: "No such file or
+# directory"), usr/share/vulkan/icd.d only the kw layer's ICD. Each such
+# link becomes a directory of links to its entries, which the overlay
+# merges with the layer's.
+layer="$base_out/base-root/kw/layer"
+[ -d "$layer" ] || { echo "gnomeos: no $layer (kernel/build.sh base)" >&2; exit 1; }
+while IFS= read -r d; do
+	p="$stage/$d"
+	[ -L "$p" ] || continue
+	t=$(readlink "$p")
+	case $t in /*) src="$stage$t" rel="$t" ;; *) src="${p%/*}/$t" rel="../$t" ;; esac
+	[ -d "$src" ] || { echo "gnomeos: /$d links to $t, not a directory" >&2; exit 1; }
+	rm "$p"
+	mkdir "$p"
+	for e in "$src"/* "$src"/.[!.]*; do
+		[ -e "$e" ] || [ -L "$e" ] || continue
+		ln -s "$rel/${e##*/}" "$p/${e##*/}"
+	done
+done < <(cd "$layer" && find . -mindepth 1 -type d -printf '%P\n' | sort)
+left=$(cd "$layer" && find . -mindepth 1 -type d -printf '%P\n' | while IFS= read -r d; do [ ! -L "$stage/$d" ] || echo "/$d"; done)
+[ -z "$left" ] || { echo "gnomeos: links the kw layer's directories would hide: $left" >&2; exit 1; }
 
 distro_images gnomeos "$stage" "$GNOMEOS_TARBALL" "gnomeos-$GNOMEOS_VERSION"
