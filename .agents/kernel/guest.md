@@ -369,9 +369,9 @@ which a release publishes with the `.erofs` images for `fetchDistro()`
 Both formats come from one tar stream (`guest/tools/mktree.py`) with the
 upstream tarball's owners, modes and hard links and fixed times, so no
 step needs root and a rebuild is byte-identical. `guest/lib/image.sh` has
-the erofs choices (zstd level 15, 128 KiB clusters with fragments; not
-lz4, not ztailpacking with fragments) and the ext4 one (`mke2fs -d`, then
-debugfs from the stream). Each image has label `kwroot`,
+the erofs choices (zstd level 15, GNOME OS's level 9, 128 KiB clusters
+with fragments; not lz4, not ztailpacking with fragments) and the ext4 one
+(`mke2fs -d`, then debugfs from the stream). Each image has label `kwroot`,
 `/usr/lib/kw-distro` (its name) and `/usr/lib/kw-image`
 (`NAME-VERSION-<hash of the tree>`), and an init that calls into the kw
 layer: boot to a prompt 0.25 s (Alpine) and 0.32 s (Debian) from
@@ -510,7 +510,9 @@ layer: boot to a prompt 0.25 s (Alpine) and 0.32 s (Debian) from
   config confext, empty top-level directories for systemd-tmpfiles. The
   upstream image is LZ4 EROFS, which this kernel cannot read: the build
   extracts it as root (`sudo -n`, the pinned fsck.erofs) into a tarball
-  once per version and repacks it with zstd; file capabilities are lost.
+  once per version and repacks it with zstd, at level 9: mkfs.erofs packs
+  the fragments on one thread, which at level 15 takes about 30 minutes;
+  file capabilities are lost.
   PID 1 is GNOME OS's systemd (`/sbin/init`), default target
   multi-user.target; the kw layer runs as units (`kw-rc`, `kw-net` with
   udhcpc, `kw-console` with kwtty login on hvc0, `kwtty-serve`), and the

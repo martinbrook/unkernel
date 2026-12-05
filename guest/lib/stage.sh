@@ -44,7 +44,11 @@ distro_unpack() {
 	stage="$distro_out/$name-root"
 	rm -rf "$stage"
 	mkdir -p "$stage"
-	tar -xzf "${!t}" -C "$stage" --no-same-owner
+	if command -v pigz >/dev/null; then
+		tar -I pigz -xf "${!t}" -C "$stage" --no-same-owner
+	else
+		tar -xzf "${!t}" -C "$stage" --no-same-owner
+	fi
 	chmod -R u+rwX "$stage"
 	echo "$name" > "$stage/usr/lib/kw-distro"
 }

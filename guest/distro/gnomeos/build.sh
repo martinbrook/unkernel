@@ -42,6 +42,13 @@
 # several GiB is no use to the page.
 set -euo pipefail
 
+# zstd level 9, not image.sh's 15 (set before image.sh is sourced, which
+# fills in its default): mkfs.erofs compresses the packed inode of
+# -Efragments (the tails and small files of all of /usr) on one thread, which
+# at level 15 takes about 27 of its 30 minutes here; level 9 takes 4.7
+# minutes in all, for a 2.9% bigger image (1388.6 MiB, not 1349.8).
+export KW_EROFS_COMPRESS="${KW_EROFS_COMPRESS:-zstd,level=9}"
+
 . "$(dirname "$0")/../../lib/env.sh"   # root, build, guest, dl, base_bundle, fetch_verified
 . "$guest/lib/stage.sh"                # distro_unpack, install_tree, install_common
 . "$guest/lib/image.sh"                # distro_images, distro_out

@@ -15,8 +15,9 @@
 #           of tools/erofs-utils.sh; the layout: below), compressed with $KW_EROFS_COMPRESS (default
 #           zstd,level=15; "none" for no compression) and the options in
 #           $KW_EROFS_OPTS (default 128 KiB physical clusters and
-#           fragments), fixed UUID and build time; checked with fsck.erofs,
-#           and its extraction must equal STAGE (diff -r). Not
+#           fragments; GNOME OS's build.sh makes the default level 9),
+#           fixed UUID and build time; checked with fsck.erofs, and its
+#           extraction must equal STAGE (diff -r). Not
 #           -Eztailpacking together with -Efragments and -C131072: in
 #           erofs-utils 1.9.4 one file of Debian's (var/log/apt/eipp.log.xz,
 #           kept whole in the fragment) then reads back wrong. Not lz4 or
@@ -93,7 +94,11 @@ distro_out="$(realpath -m "${KW_DISTRO_OUT:-$build/distro}")"
 # distro_report FILE: raw size and what it takes to download compressed.
 distro_report() {
 	local f=$1 gz zs
-	gz=$(gzip -9n < "$f" | wc -c)
+	# pigz where installed: gzip -9 of a GiB image is a minute on one core
+	# (pigz's blocks make it about 0.05% bigger, which this line can bear).
+	local gz9=(gzip -9n)
+	command -v pigz >/dev/null && gz9=(pigz -9n)
+	gz=$("${gz9[@]}" < "$f" | wc -c)
 	zs=$(zstd -19 -T0 -q -c "$f" | wc -c)
 	awk -v n="${f##*/}" -v r="$(stat -c %s "$f")" -v g="$gz" -v z="$zs" -v a="$(du -B1 "$f" | cut -f1)" \
 		'BEGIN { printf "  %-14s raw %7.1f MiB (allocated %6.1f), gzip -9 %6.1f MiB, zstd -19 %6.1f MiB\n",
