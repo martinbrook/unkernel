@@ -1,2 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Device manifest: HALs add themselves with vintf_fragments -->
 <manifest version="1.0" type="device" target-level="202504">
 </manifest>
