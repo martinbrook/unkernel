@@ -59,7 +59,7 @@ if [ -z "${GNOMEOS_TARBALL:-}" ]; then
 		bin=$("$guest/tools/erofs-utils.sh")
 		tmp="$distro_out/gnomeos-usr.tmp"
 		sudo rm -rf "$tmp"
-		mkdir -p "$tmp"
+		mkdir -p "$tmp/root"   # fsck.erofs --extract makes only the last directory
 		zstd -d -q -f -T0 -o "$tmp/usr.raw" "$zst"
 		sudo "$bin/fsck.erofs" --extract="$tmp/root/usr" --preserve "$tmp/usr.raw"
 		rm -f "$tmp/usr.raw"
