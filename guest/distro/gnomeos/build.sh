@@ -25,7 +25,11 @@
 #                             masked: what needs a UKI, a TPM or a GPT disk
 #                             (repart, sysupdate, the encryption services,
 #                             pcrlock, confext/sysext merges), NetworkManager
-#                             (kw-net has the link)
+#                             (kw-net has the link), and what this kernel
+#                             cannot run: auditd (no audit), firewalld (no
+#                             nf_tables), qrtr-ns and tqftpserv (no
+#                             AF_QIPCRTR; tqftpserv-populate-readwrite waits
+#                             for a "persist" partition), plymouth (no DRM)
 #   /usr/lib/kw-distro        "gnomeos"
 #
 # The conversion of the upstream EROFS image (LZ4 with big physical
@@ -111,7 +115,10 @@ for u in systemd-repart.service enable-encryption.service disable-encryption.ser
 	systemd-tpm2-setup.service systemd-tpm2-setup-early.service \
 	systemd-confext.service systemd-sysext.service systemd-firstboot.service \
 	gnomeos-installer.service serial-getty@hvc0.service \
-	NetworkManager.service NetworkManager-wait-online.service; do
+	NetworkManager.service NetworkManager-wait-online.service \
+	auditd.service firewalld.service qrtr-ns.service tqftpserv.service \
+	tqftpserv-populate-readwrite.service plymouth-start.service plymouth-quit.service \
+	plymouth-quit-wait.service plymouth-read-write.service plymouth-switch-root.service; do
 	ln -sfn /dev/null "$w/$u"
 done
 mkdir -p "$w/multi-user.target.wants"
