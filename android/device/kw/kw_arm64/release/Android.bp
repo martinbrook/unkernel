@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 martin brook
+
+release_config_contributions {
+    name: "release_config_contributions-kw_arm64",
+    srcs: [
+        "release_configs/*.textproto",
+    ],
+}

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 martin brook
+# kw's release config contributions (kw_arm64.mk adds this map to
+# PRODUCT_RELEASE_CONFIG_MAPS): flag values that override build/release's
+# for the releases kw builds with.
+default_containers: "product"
+default_containers: "system"
+default_containers: "system_ext"
+default_containers: "vendor"

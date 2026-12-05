@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 martin brook
+
+aconfig_values {
+    name: "aconfig-values-kw_arm64-trunk_staging-android.server-all",
+    package: "android.server",
+    srcs: [
+        "*_flag_values.textproto",
+    ],
+}

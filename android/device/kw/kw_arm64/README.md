@@ -251,6 +251,12 @@ The screen, if an older userdata has a timeout and it has gone to sleep:
 - `ro.lockscreen.disable.default=true`: no keyguard. With the lock screen up
   and no touch input yet, the keyguard turns the display off about 10 s
   after each wake.
+- `android.server.enable_theme_service` off (`release/`, a release config map
+  that kw_arm64.mk adds to `PRODUCT_RELEASE_CONFIG_MAPS`, so its flag values
+  override build/release's for trunk_staging). ThemeManagerService holds
+  the screen until the wallpaper's colours arrive, and on kw they never do;
+  its fallback is BOOT_COMPLETED, which waits for the screen, so every boot
+  sat on the animation until the 600 s BOOT TIMEOUT.
 - `KwFrameworkOverlay` (`overlay/`, a static RRO in vendor on the framework):
   `config_showNavigationBar`, with three-button navigation. AOSP shows no
   navigation bar unless the device turns it on, and the page has no back or

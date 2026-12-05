@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 martin brook
+# ThemeManagerService waits for the wallpaper's colours before it lets
+# WindowManager enable the screen (mThemeReady), and they never come on kw;
+# its fallback is BOOT_COMPLETED, which waits for the screen: the boot sits
+# on the animation until the 600 s BOOT TIMEOUT (30 s x ro.hw_timeout_multiplier).
+flag_value {
+  package: "android.server"
+  name: "enable_theme_service"
+  state: DISABLED
+  permission: READ_WRITE
+}

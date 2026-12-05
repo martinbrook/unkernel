@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 martin brook
+name: "trunk_staging"
+aconfig_value_sets: "aconfig_value_set-kw_arm64-trunk_staging"
