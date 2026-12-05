@@ -521,7 +521,10 @@ layer: boot to a prompt 0.25 s (Alpine) and 0.32 s (Debian) from
   multi-user.target; the kw layer runs as units (`kw-rc`, `kw-net` with
   udhcpc, `kw-console` with kwtty login on hvc0, `kwtty-serve`), and the
   units that need a UKI, TPM2 or GPT disk, the confext/sysext merges,
-  serial-getty on hvc0 and NetworkManager are masked, and so is what this
+  serial-getty on hvc0 and NetworkManager are masked (and
+  `/etc/environment.d/90-kw-cursor.conf` sets
+  `MUTTER_DEBUG_DISABLE_HW_CURSORS=1`: the page's virtio-gpu ignores the
+  cursor queue, so mutter's pointer on the cursor plane never showed), and so is what this
   kernel cannot run: auditd (no audit), firewalld (no nf_tables), qrtr-ns
   and tqftpserv (no AF_QIPCRTR; tqftpserv-populate-readwrite waits for a
   `persist` partition) and plymouth (no DRM). Erofs only, no boot
