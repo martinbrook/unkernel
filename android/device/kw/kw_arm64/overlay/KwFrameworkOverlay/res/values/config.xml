@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 martin brook -->
+<resources>
+    <!-- Back, home and recents on screen: the page has no hardware keys
+         (Esc reaches Android only while the canvas has focus) -->
+    <bool name="config_showNavigationBar">true</bool>
+    <!-- Three buttons, not gestures: edge swipes are awkward with a mouse.
+         0 is also the framework's default; set here so it stays so. -->
+    <integer name="config_navBarInteractionMode">0</integer>
+</resources>

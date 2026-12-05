@@ -86,6 +86,10 @@ PRODUCT_VENDOR_PROPERTIES += ro.lockscreen.disable.default=true
 # sleeping screen is a black canvas
 PRODUCT_PACKAGES += KwSettingsProviderOverlay
 
+# A navigation bar with back, home and recents (overlay/KwFrameworkOverlay):
+# AOSP shows none unless the device turns it on, and the page has no keys
+PRODUCT_PACKAGES += KwFrameworkOverlay
+
 # No shader cache priming at SurfaceFlinger's start: compiling RenderEngine's
 # shaders up front through virgl takes the slow CPUs from zygote early in the
 # boot, and the shaders are compiled when first used anyway
