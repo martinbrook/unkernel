@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 martin brook
+# kwtty serve: the host's sessions and programs (vm.exec(), the page's
+# terminals) over vsock, once the network is up, as on the other distros.
+
+[Unit]
+Description=unkernel: kwtty serve
+After=kw-net.service
+Wants=kw-net.service
+Conflicts=shutdown.target
+
+[Service]
+ExecStart=/usr/bin/kwbox tty serve
+StandardInput=null
+Restart=always
+RestartSec=1
+KillMode=process

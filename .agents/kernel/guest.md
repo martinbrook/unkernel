@@ -501,6 +501,23 @@ layer: boot to a prompt 0.25 s (Alpine) and 0.32 s (Debian) from
   host-mode container onto the bridge, recreate it with its original
   volumes and other options and use `-p` to publish its ports.
 
+- **GNOME OS** (`distro/gnomeos/`, built only when named: `guest/build.sh
+  distro gnomeos`; work in progress on branch `gnomeos`): GNOME OS's
+  sysupdate /usr image for arm64 (pinned in `pins.sh`, GNOME 51 stable),
+  flattened into a whole root, since its UKI, initrd, TPM2 root and verity
+  have no counterpart here: /usr as published (without kernel modules and
+  firmware), links /bin, /sbin, /lib into it, /etc copied from its base
+  config confext, empty top-level directories for systemd-tmpfiles. The
+  upstream image is LZ4 EROFS, which this kernel cannot read: the build
+  extracts it as root (`sudo -n`, the pinned fsck.erofs) into a tarball
+  once per version and repacks it with zstd; file capabilities are lost.
+  PID 1 is GNOME OS's systemd (`/sbin/init`), default target
+  multi-user.target; the kw layer runs as units (`kw-rc`, `kw-net` with
+  udhcpc, `kw-console` with kwtty login on hvc0, `kwtty-serve`), and the
+  units that need a UKI, TPM2 or GPT disk, the confext/sysext merges,
+  serial-getty on hvc0 and NetworkManager are masked. Erofs only, no boot
+  set yet.
+
 ## Data disk template (`kernel/build.sh datadisk`)
 
 `vendor/build/disk/kwdata.kwsparse.gz`: an empty ext4 labelled `kwdata`, 4

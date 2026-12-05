@@ -13,7 +13,7 @@ is unrelated: kwemu's own test programs.
 
 ```sh
 guest/build.sh base                  # vendor/build/initramfs/base.cpio (+ base-test.cpio)
-guest/build.sh distro [NAME...]      # vendor/build/distro/NAME.{erofs,ext4,id}; default: all; then index
+guest/build.sh distro [NAME...]      # vendor/build/distro/NAME.{erofs,ext4,id}; default: all but gnomeos; then index
 guest/build.sh index                 # vendor/build/distro/distros.json for the images there
 guest/build.sh list                  # the distros and their versions
 kernel/build.sh base                 # base, then the bundle vendor/build/bundle/unkernel.wasm

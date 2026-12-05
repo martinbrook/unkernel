@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 martin brook
+# The network as on the other distros: lo, and eth0 by DHCP with the base's
+# busybox udhcpc (/usr/lib/kw/net), which writes /etc/resolv.conf.
+# NetworkManager is masked while this has the link.
+
+[Unit]
+Description=unkernel: network by DHCP
+After=kw-rc.service
+Wants=network.target
+Before=network.target network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/kw/net
+
+[Install]
+WantedBy=network-online.target

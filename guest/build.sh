@@ -9,7 +9,8 @@
 #                                     bundles it into unkernel.wasm
 #   guest/build.sh distro [NAME...]   the distro images NAME.erofs and
 #                                     NAME.ext4 (distro/NAME/build.sh),
-#                                     default: every distro; then index
+#                                     default: every distro but gnomeos;
+#                                     then index
 #   guest/build.sh index              distros.json next to the images: the
 #                                     index of every image there, with the
 #                                     base bundle's ABI and base id
@@ -35,6 +36,10 @@ distros() {
 	done
 }
 
+# Distros built only when named: gnomeos (several GiB, and its conversion
+# needs root; guest/distro/gnomeos/build.sh).
+optin_distros=" gnomeos "
+
 # run_distro NAME: build its images.
 run_distro() {
 	local d="$guest/distro/$1"
@@ -59,7 +64,11 @@ index() {
 case $what in
 base) "$guest/base/build.sh" ;;
 distro)
-	[ $# -gt 0 ] || set -- $(distros)
+	if [ $# = 0 ]; then
+		for n in $(distros); do
+			case $optin_distros in *" $n "*) ;; *) set -- "$@" "$n" ;; esac
+		done
+	fi
 	for n; do run_distro "$n"; done
 	index
 	;;
