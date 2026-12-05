@@ -17,6 +17,10 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_ramdisk.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base_vendor.mk)
 $(call inherit-product, device/kw/kw_arm64/device.mk)
 
+# kw's flag values over build/release's (release/: android.server's
+# enable_theme_service off, see release/aconfig/trunk_staging)
+PRODUCT_RELEASE_CONFIG_MAPS += $(wildcard device/kw/kw_arm64/release/release_config_map.textproto)
+
 # ART without the userfaultfd GC (device.mk sets dalvik.vm.enable_uffd_gc=false):
 # the boot image is then built for the CC collector, with read barriers, as the
 # runtime runs it; else zygote rejects boot.art (read barrier state mismatch).
