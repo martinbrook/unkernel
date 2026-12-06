@@ -212,6 +212,40 @@ Open:
    network, BPF, keys, IPv6 and cgroup controllers if a service needs them
    (costs in kernel/config.md), the ENOSYS and illegal-instruction logging
    run on Debian.
+   GNOME OS (branch `gnomeos`, kernel/guest.md) boots systemd 262 from
+   its own image to a GNOME 51 desktop in the page (GDM, virgl on the
+   page's WebGL2, 4 CPUs; 2026-12-05, a Mali-G57 Chromebook). It is slow
+   to draw where one emulated thread is busy (gnome-shell's main thread,
+   an app's GTK thread). Done: the cpuset fork affinity (nproc 1 under
+   systemd), /usr/sbin under the kw layer (useradd), the page's cursor
+   plane (no stage redraw per mouse move). Next, one at a time, each in
+   the image unless said otherwise, measured on the page with the dev
+   shell link (`?shell=1`, tools/gshell; branch `gnomeos-shell`):
+   - `GSK_RENDERER=ngl` in /etc/environment.d: GTK 4 apps load lavapipe
+     (software Vulkan on the emulated CPU) since the page has no Vulkan
+     translator; Nautilus took 36 s of CPU to open its first window.
+   - Masks for services that cost CPU and nothing here: speech-dispatcher
+     (74% of a CPU at boot, 22 s in systemd-analyze blame), fwupd,
+     malcontent-timerd, -webd and -webd-update (15 s each), colord,
+     ibus-typing-booster (a Python engine at 17% in the greeter), and
+     probably cups, ModemManager, the podman units, avahi and bluetooth.
+   - A plain background (dconf default): the default wallpaper is a large
+     JPEG XL, which glycin decodes at every login (up to 1.9 CPUs for
+     about a minute).
+   - Automatic login for the image's user in /etc/gdm/custom.conf: skips
+     the greeter's gnome-shell (about one core while it is up) and the
+     greeter-to-session handoff, which once stalled (oo7-daemon-login
+     timed out waiting for the session).
+   - A GStreamer registry built at image time: gst-plugin-scanner takes
+     about 30 s of CPU at each boot (the greeter's user is new each time).
+   - A boot and warm file list (`KW_DISTRO_TRACE=1 guest/build.sh distro
+     gnomeos`), so the desktop's files come first in the image.
+   - The page: a 2048 MiB floor for GNOME OS in the automatic memory
+     size (a secure context with deviceMemory 4 gets 512 MiB, and
+     gnome-initial-setup was OOM-killed at 464 MiB).
+   - The kernel: SWAP and ZRAM (+96 KB, kernel/config.md) for
+     zram-generator and systemd-oomd; glycin's bwrap sandbox fails
+     (no wallpaper or image thumbnails; user namespaces or seccomp).
 7. **Stack switching.** The wasm stack-switching proposal is at Phase 3,
    behind a flag in V8 and missing from WebKit (Node 26:
    `--experimental-wasm-wasmfx`). With a module-defined memory and stub
