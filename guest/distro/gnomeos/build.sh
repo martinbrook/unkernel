@@ -32,9 +32,6 @@
 #                             nf_tables), qrtr-ns and tqftpserv (no
 #                             AF_QIPCRTR; tqftpserv-populate-readwrite waits
 #                             for a "persist" partition), plymouth (no DRM)
-#   /etc/environment.d        90-kw-cursor.conf: mutter draws a software
-#                             cursor (the page's virtio-gpu ignores the
-#                             cursor queue)
 #   /usr/lib/kw-distro        "gnomeos"
 #
 # The conversion of the upstream EROFS image (LZ4 with big physical
