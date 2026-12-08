@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Mon, 30 Nov 2026 20:41:21 +0000
+Subject: [PATCH] tracing: no boot-instance remapping with VMALLOC_FLAT
+
+map_pages() maps boot-reserved trace buffers (trace_instance= with
+reserved memory) into a vm area with get_vm_area() and
+vmap_page_range(). VMALLOC_FLAT (wasm) has neither, so the kernel module
+imported them as unresolved host functions. Use the !MMU stub there: no
+mapping, as on kernels that can't remap.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ kernel/trace/trace.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/kernel/trace/trace.c b/kernel/trace/trace.c
+--- a/kernel/trace/trace.c
++++ b/kernel/trace/trace.c
+@@ -8825,7 +8825,11 @@ static int instance_mkdir(const char *name)
+ 	return ret;
+ }
+ 
+-#ifdef CONFIG_MMU
++/*
++ * VMALLOC_FLAT (wasm) can't remap kernel memory: no vm areas to map
++ * boot-reserved trace buffers into.
++ */
++#if defined(CONFIG_MMU) && !defined(CONFIG_VMALLOC_FLAT)
+ static u64 map_pages(unsigned long start, unsigned long size)
+ {
+ 	unsigned long vmap_start, vmap_end;

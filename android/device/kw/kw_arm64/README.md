@@ -31,6 +31,15 @@ On kernel bundle 0080, in a browser with virtio-gpu and guest GL (see Run):
     lunch kw_arm64-trunk_staging-userdebug
     m systemimage vendorimage userdataimage ramdisk vendorramdisk
 
+The kernel is unkernel's with the Android options: `kw_android.config`
+(and on SMP `kw_android_smp.config`) merged over `kw_defconfig`
+(.agents/kernel/config.md, The Android kernel). From the unkernel checkout,
+into a build directory of its own so the default kernel's stays:
+
+    KW_ANDROID=1 KW_BUILD=$PWD/vendor/build-android KW_BASE_OUT=$PWD/vendor/build-android/bundle \
+        sh -c 'kernel/build.sh kernel && kernel/build.sh smp && kernel/build.sh datadisk; KW_SMP=1 kernel/build.sh base'
+    # the bundle: vendor/build-android/bundle/unkernel.wasm (serve it as kernel.wasm, below)
+
 ### Changes to stock AOSP
 
 Everything outside this device tree is stock AOSP, with one exception.

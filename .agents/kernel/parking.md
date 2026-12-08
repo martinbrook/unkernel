@@ -60,7 +60,8 @@ kernel (SMP, below).
   PSI poll worker, which exists while a privileged task holds a trigger on
   `/proc/pressure/*` or a cgroup's pressure file, as systemd does) and on
   SMP the TREE_RCU
-  grace-period kthread (`rcu_gp_kthread_loop`). Waits that a wakeup does not
+  grace-period kthread (`rcu_gp_kthread_loop`), and with AUDIT (the
+  Android kernel) kauditd (`kauditd_thread`). Waits that a wakeup does not
   end (`wait_event*()`) also end on `kw_park_pending()`, and the loop then
   skips its work. **A new kernel thread (a driver, a config option) needs
   a park point too**, or every cycle fails with EBUSY naming it; `cat

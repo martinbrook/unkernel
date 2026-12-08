@@ -1,0 +1,206 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sun, 29 Nov 2026 17:04:09 +0000
+Subject: [PATCH] bpf: ringbuf without the kernel double mapping under
+ VMALLOC_FLAT
+
+The ring buffer vmap()s its data pages twice in a row, so a record that
+wraps around the end still looks contiguous. VMALLOC_FLAT (arch/wasm)
+can only vmap contiguous pages, so creating any BPF_MAP_TYPE_RINGBUF
+failed with -ENOMEM ("vmap: cannot map N non-contiguous pages"), and
+Android's bpfloader fails on netd's packet_trace_ringbuf.
+
+Under VMALLOC_FLAT:
+- allocate the header and data pages as one contiguous block
+  (alloc_pages_exact(), split, so the free path is unchanged);
+- a kernel producer's record never wraps: __bpf_ringbuf_reserve()
+  first pads to the end of the data with a committed, discarded
+  record, which libbpf and every other consumer already skip, and
+  commit wakes a consumer waiting on that padding;
+- user space still gets the double mapping, inserted page by page from
+  rb->pages instead of remap_vmalloc_range();
+- a user-space producer's sample that wraps is refused (-E2BIG), since
+  the kernel can't read it contiguously.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ kernel/bpf/ringbuf.c | 102 ++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 97 insertions(+), 5 deletions(-)
+
+diff --git a/kernel/bpf/ringbuf.c b/kernel/bpf/ringbuf.c
+--- a/kernel/bpf/ringbuf.c
++++ b/kernel/bpf/ringbuf.c
+@@ -90,6 +90,41 @@ struct bpf_ringbuf_hdr {
+ 	u32 pg_off;
+ };
+ 
++/*
++ * VMALLOC_FLAT (arch/wasm) has no vmap of scattered pages, so the data
++ * pages can't be mapped twice in the kernel. The ring buffer is one
++ * contiguous allocation instead, a kernel producer's record never wraps
++ * (__bpf_ringbuf_reserve() pads to the end with a discarded record, which
++ * every consumer skips), and user space still gets the double mapping,
++ * built page by page from rb->pages.
++ */
++#define RINGBUF_FLAT IS_ENABLED(CONFIG_VMALLOC_FLAT)
++
++static struct bpf_ringbuf *bpf_ringbuf_area_alloc_flat(struct page **pages,
++							int nr_meta_pages,
++							int nr_data_pages)
++{
++	const gfp_t flags = GFP_KERNEL_ACCOUNT | __GFP_RETRY_MAYFAIL |
++			    __GFP_NOWARN | __GFP_ZERO;
++	int i, nr_pages = nr_meta_pages + nr_data_pages;
++	void *area;
++
++	/*
++	 * Split into order-0 pages, so bpf_ringbuf_free() frees them one by
++	 * one. (Not alloc_pages_exact_nid(), which is __meminit; arch/wasm has
++	 * no NUMA.)
++	 */
++	area = alloc_pages_exact((size_t)nr_pages << PAGE_SHIFT, flags);
++	if (!area)
++		return NULL;
++	for (i = 0; i < nr_pages; i++) {
++		pages[i] = virt_to_page(area + ((size_t)i << PAGE_SHIFT));
++		if (i >= nr_meta_pages)
++			pages[nr_data_pages + i] = pages[i];
++	}
++	return area;
++}
++
+ static struct bpf_ringbuf *bpf_ringbuf_area_alloc(size_t data_sz, int numa_node)
+ {
+ 	const gfp_t flags = GFP_KERNEL_ACCOUNT | __GFP_RETRY_MAYFAIL |
+@@ -124,6 +159,19 @@ static struct bpf_ringbuf *bpf_ringbuf_area_alloc(size_t data_sz, int numa_node)
+ 	if (!pages)
+ 		return NULL;
+ 
++	if (RINGBUF_FLAT) {
++		rb = bpf_ringbuf_area_alloc_flat(pages, nr_meta_pages,
++						 nr_data_pages);
++		if (!rb) {
++			bpf_map_area_free(pages);
++			return NULL;
++		}
++		kmemleak_not_leak(pages);
++		rb->pages = pages;
++		rb->nr_pages = nr_pages;
++		return rb;
++	}
++
+ 	for (i = 0; i < nr_pages; i++) {
+ 		page = alloc_pages_node(numa_node, flags, 0);
+ 		if (!page) {
+@@ -272,6 +320,32 @@ static int ringbuf_map_get_next_key(struct bpf_map *map, void *key,
+ 	return -ENOTSUPP;
+ }
+ 
++/* remap_vmalloc_range() for the flat ring buffer: from rb->pages, so the
++ * data pages appear twice in user space as with vmap()
++ */
++static int ringbuf_remap(struct vm_area_struct *vma, struct bpf_ringbuf *rb,
++			 unsigned long pgoff)
++{
++	unsigned long n = vma_pages(vma), i;
++	int nr_data_pages = rb->nr_pages - RINGBUF_NR_META_PAGES;
++	int err;
++
++	if (!RINGBUF_FLAT)
++		return remap_vmalloc_range(vma, rb, pgoff);
++
++	if (pgoff > RINGBUF_NR_META_PAGES + 2 * nr_data_pages ||
++	    n > RINGBUF_NR_META_PAGES + 2 * nr_data_pages - pgoff)
++		return -EINVAL;
++	for (i = 0; i < n; i++) {
++		err = vm_insert_page(vma, vma->vm_start + (i << PAGE_SHIFT),
++				     rb->pages[pgoff + i]);
++		if (err)
++			return err;
++	}
++	vm_flags_set(vma, VM_DONTEXPAND | VM_DONTDUMP);
++	return 0;
++}
++
+ static int ringbuf_map_mmap_kern(struct bpf_map *map, struct vm_area_struct *vma)
+ {
+ 	struct bpf_ringbuf_map *rb_map;
+@@ -284,8 +358,7 @@ static int ringbuf_map_mmap_kern(struct bpf_map *map, struct vm_area_struct *vma
+ 			return -EPERM;
+ 	}
+ 	/* remap_vmalloc_range() checks size and offset constraints */
+-	return remap_vmalloc_range(vma, rb_map->rb,
+-				   vma->vm_pgoff + RINGBUF_PGOFF);
++	return ringbuf_remap(vma, rb_map->rb, vma->vm_pgoff + RINGBUF_PGOFF);
+ }
+ 
+ static int ringbuf_map_mmap_user(struct bpf_map *map, struct vm_area_struct *vma)
+@@ -303,7 +376,7 @@ static int ringbuf_map_mmap_user(struct bpf_map *map, struct vm_area_struct *vma
+ 			return -EPERM;
+ 	}
+ 	/* remap_vmalloc_range() checks size and offset constraints */
+-	return remap_vmalloc_range(vma, rb_map->rb, vma->vm_pgoff + RINGBUF_PGOFF);
++	return ringbuf_remap(vma, rb_map->rb, vma->vm_pgoff + RINGBUF_PGOFF);
+ }
+ 
+ /*
+@@ -464,7 +537,7 @@ static void *__bpf_ringbuf_reserve(struct bpf_ringbuf *rb, u64 size)
+ {
+ 	unsigned long cons_pos, prod_pos, new_prod_pos, pend_pos, over_pos, flags;
+ 	struct bpf_ringbuf_hdr *hdr;
+-	u32 len, pg_off, hdr_len;
++	u32 len, pg_off, hdr_len, pad = 0;
+ 
+ 	if (unlikely(size > RINGBUF_MAX_RECORD_SZ))
+ 		return NULL;
+@@ -480,7 +553,10 @@ static void *__bpf_ringbuf_reserve(struct bpf_ringbuf *rb, u64 size)
+ 
+ 	pend_pos = rb->pending_pos;
+ 	prod_pos = rb->producer_pos;
+-	new_prod_pos = prod_pos + len;
++	/* no double mapping: pad to the end rather than wrap (RINGBUF_FLAT) */
++	if (RINGBUF_FLAT && (prod_pos & rb->mask) + len > ringbuf_total_data_sz(rb))
++		pad = ringbuf_total_data_sz(rb) - (prod_pos & rb->mask);
++	new_prod_pos = prod_pos + pad + len;
+ 
+ 	while (prod_pos - pend_pos > 0) {
+ 		hdr = (void *)rb->data + (pend_pos & rb->mask);
+@@ -524,6 +600,14 @@ static void *__bpf_ringbuf_reserve(struct bpf_ringbuf *rb, u64 size)
+ 		WRITE_ONCE(rb->overwrite_pos, over_pos);
+ 	}
+ 
++	if (pad) {
++		/* a committed, discarded record up to the end of the data */
++		hdr = (void *)rb->data + (prod_pos & rb->mask);
++		hdr->len = (pad - BPF_RINGBUF_HDR_SZ) | BPF_RINGBUF_DISCARD_BIT;
++		hdr->pg_off = bpf_ringbuf_rec_pg_off(rb, hdr);
++		prod_pos += pad;
++	}
++
+ 	hdr = (void *)rb->data + (prod_pos & rb->mask);
+ 	pg_off = bpf_ringbuf_rec_pg_off(rb, hdr);
+ 	hdr->len = size | BPF_RINGBUF_BUSY_BIT;
+@@ -582,6 +666,9 @@ static void bpf_ringbuf_commit(void *sample, u64 flags, bool discard)
+ 		irq_work_queue(&rb->work);
+ 	else if (cons_pos == rec_pos && !(flags & BPF_RB_NO_WAKEUP))
+ 		irq_work_queue(&rb->work);
++	/* a consumer waiting on the padding before this record (RINGBUF_FLAT) */
++	else if (RINGBUF_FLAT && rec_pos == 0 && cons_pos && !(flags & BPF_RB_NO_WAKEUP))
++		irq_work_queue(&rb->work);
+ }
+ 
+ BPF_CALL_2(bpf_ringbuf_submit, void *, sample, u64, flags)
+@@ -776,6 +863,11 @@ static int __bpf_user_ringbuf_peek(struct bpf_ringbuf *rb, void **sample, u32 *s
+ 	if (total_len > ringbuf_total_data_sz(rb))
+ 		return -E2BIG;
+ 
++	/* Without the kernel's double mapping a sample can't wrap (RINGBUF_FLAT) */
++	if (RINGBUF_FLAT &&
++	    (cons_pos & rb->mask) + total_len > ringbuf_total_data_sz(rb))
++		return -E2BIG;
++
+ 	/* The sample must fit into a struct bpf_dynptr. */
+ 	err = bpf_dynptr_check_size(sample_len);
+ 	if (err)

@@ -62,6 +62,17 @@ kernel/build.sh patches  # kernel/tools/export-patches.sh: the patches and serie
   ABI, parking and snapshots, pc sampling); each driver, with its SMP
   part (kwblk, kwnet, kwfb, kwinput, sysrq, kwsnd, kwcam, kwvsock, kwshm,
   kwvirtio, kwserial, kwbt, kwusb); and last `kw_defconfig` with `kw_smp.config`.
+  On the fork's `android` branches the Android series follows, so that a
+  rebase onto upstream only appends: its generic and arch pieces (the
+  binder_alloc KUnit exit fix, kauditd's park point, PID 1's fs_struct,
+  the bpf_jit sysctls, efficient unaligned access, BPF ring buffers under
+  VMALLOC_FLAT, no JIT-requested BPF programs, kmalloc_nolock() without
+  NMIs, virtio-gpu ABGR/XBGR scan-out, irq_work as a self-interrupt
+  (`WASM_IRQ_WORK`), /proc/config.gz, tracepoints and BPF on them, no
+  trace boot-instance remapping with VMALLOC_FLAT, kwinput's touchscreen),
+  then `kw_android.config` with `kw_android_smp.config`: the Android
+  options, merged only when `KW_ANDROID=1` builds the Android kernel, so
+  the default kernel does not grow (android/device/kw/kw_arm64/README.md).
 - A fix or an extension of a piece is a `git commit --fixup` of its patch,
   autosquashed: an arch, arm64 or kwemu ABI change is a fixup of `wasm:
   add the Wasm (WebAssembly) architecture`, a config change one of `wasm:
@@ -188,7 +199,12 @@ a patch re-export.
   with the P4D folded; kwemu walks them like hardware.
 - vmalloc returns direct-mapped memory (`mm/vmalloc-flat.c`), so `vmap()`
   of scattered pages returns NULL (FUSE readdir and erofs's lz4 avoid it
-  with VMALLOC_FLAT; nothing else in this config hits it).
+  with VMALLOC_FLAT; nothing else in this config hits it). With the
+  Android options, BPF ring buffers would map their data twice: under
+  VMALLOC_FLAT the ring is one contiguous block whose kernel producers pad
+  to the end instead of wrapping (kernel/bpf/ringbuf.c). With no double-word
+  cmpxchg and no NMIs, kmalloc_nolock() (BPF local storage) takes the normal
+  GFP_NOWAIT path.
   There is no `VMAP_STACK` and no stack guard; per-cpu memory is
   `percpu-km`. Kernel stacks are 16 KiB shadow stacks; overflow is not
   detected.
@@ -422,10 +438,15 @@ MTE, PAC, BTI, GCS or POE.
   kwemu implements starts on.
 - Address space: user page tables keep the Sv48 format, and TASK_SIZE is
   1 << 48 (256 TiB), arm64's 48-bit VA: all four levels' index bits, with
-  no sign-extended upper half (kwemu faults any address at or above
-  1 << 48), so large reservations such as .NET's 256 GiB GC regions range
-  and Ladybird's 4 TiB GC cage fit. kwemu has no top-byte-ignore, so tagged pointers fault (SIGSEGV),
-  and there is no tagged address ABI (`PR_SET_TAGGED_ADDR_CTRL`).
+  no sign-extended upper half (kwemu faults any untagged address at or
+  above 1 << 48), so large reservations such as .NET's 256 GiB GC regions
+  range and Ladybird's 4 TiB GC cage fit. Loads and stores ignore the top
+  byte (TBI0, which arm64 Linux always sets for EL0): kwemu walks and
+  reports a fault with the untagged address, and keys the TLB entry by the
+  tagged page. Scudo, bionic's allocator, writes every chunk header through
+  a tag-2 pointer, so Android's init needs it. Instruction fetch is not
+  tagged. There is no tagged address ABI (`PR_SET_TAGGED_ADDR_CTRL` fails),
+  so syscalls take untagged pointers and bionic leaves its heap untagged.
   Randomisation is Linux's default (`randomize_va_space` 2); the base's
   `/init` turns it off unless `kw.aslr=1` (kernel/guest.md). Without it
   `arch_setup_new_exec()` (process.c) lowers the top-down `mmap_base`

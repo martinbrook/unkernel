@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sat, 28 Nov 2026 12:32:24 +0000
+Subject: [PATCH] binder: alloc kunit: wait for the VMA to close before the
+ release
+
+binder_alloc_test_exit() runs in a different thread from the test case,
+and relies on the case thread's mm teardown having unmapped the test
+VMA (binder_alloc_vma_close() clears alloc->mapped) before it calls
+binder_alloc_deferred_release(), which BUG()s on a mapped allocator.
+
+KUnit's runner waits for the case thread through vfork_done, which
+mm_release() completes in exit_mm() before mmput() tears the mm down.
+On SMP the exit thread can therefore start on another CPU while the
+case thread is still in exit_mmap(), and the release then hits
+BUG_ON(alloc->mapped). On arch/wasm SMP (one CPU per host thread) this
+happened on every boot with 2 or 4 CPUs.
+
+Signal a completion from the test's vm_ops->close and wait for it in
+the exit hook before the release.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+---
+ drivers/android/tests/binder_alloc_kunit.c | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/drivers/android/tests/binder_alloc_kunit.c b/drivers/android/tests/binder_alloc_kunit.c
+--- a/drivers/android/tests/binder_alloc_kunit.c
++++ b/drivers/android/tests/binder_alloc_kunit.c
+@@ -10,6 +10,7 @@
+ 
+ #include <kunit/test.h>
+ #include <linux/anon_inodes.h>
++#include <linux/completion.h>
+ #include <linux/err.h>
+ #include <linux/file.h>
+ #include <linux/fs.h>
+@@ -407,6 +408,7 @@ struct binder_alloc_test {
+ 	struct list_lru binder_test_freelist;
+ 	struct file *filp;
+ 	unsigned long mmap_uaddr;
++	struct completion vma_closed;
+ };
+ 
+ static void binder_alloc_test_init_freelist(struct kunit *test)
+@@ -466,8 +468,11 @@ static void binder_alloc_exhaustive_test(struct kunit *test)
+ static void binder_alloc_test_vma_close(struct vm_area_struct *vma)
+ {
+ 	struct binder_alloc *alloc = vma->vm_private_data;
++	struct binder_alloc_test *priv =
++		container_of(alloc, struct binder_alloc_test, alloc);
+ 
+ 	binder_alloc_vma_close(alloc);
++	complete(&priv->vma_closed);
+ }
+ 
+ static const struct vm_operations_struct binder_alloc_test_vm_ops = {
+@@ -501,6 +506,7 @@ static int binder_alloc_test_init(struct kunit *test)
+ 	if (!priv)
+ 		return -ENOMEM;
+ 	test->priv = priv;
++	init_completion(&priv->vma_closed);
+ 
+ 	ret = list_lru_init(&priv->binder_test_freelist);
+ 	if (ret) {
+@@ -543,6 +549,18 @@ static void binder_alloc_test_exit(struct kunit *test)
+ 	if (!IS_ERR_OR_NULL(priv->filp))
+ 		fput(priv->filp);
+ 
++	/*
++	 * The mapping goes away when the case's thread drops its mm, but
++	 * KUnit runs this exit in another thread and is woken from the
++	 * case's mm_release(), before that thread's mmput() has unmapped
++	 * the VMA. Wait for binder_alloc_vma_close() so that the release
++	 * below never sees a mapped allocator.
++	 */
++	if (priv->mmap_uaddr)
++		KUNIT_EXPECT_GT(test,
++				wait_for_completion_timeout(&priv->vma_closed,
++							    30 * HZ), 0);
++
+ 	if (priv->alloc.mm)
+ 		binder_alloc_deferred_release(&priv->alloc);
+ 

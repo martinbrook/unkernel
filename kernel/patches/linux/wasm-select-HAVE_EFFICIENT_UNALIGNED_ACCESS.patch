@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Sun, 29 Nov 2026 16:27:28 +0000
+Subject: [PATCH] wasm: select HAVE_EFFICIENT_UNALIGNED_ACCESS
+
+Wasm loads and stores of any width work at any address; only atomics
+trap when unaligned. Saying so lets generic code skip its byte-wise
+fallbacks, and lets the BPF verifier accept unaligned packet access
+as it does on arm64 and x86. Android's bpfloader needs that: the
+tethering rawip programs read the IP header at a 2-byte offset and
+were rejected with "misaligned packet access".
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ arch/wasm/Kconfig | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/arch/wasm/Kconfig b/arch/wasm/Kconfig
+--- a/arch/wasm/Kconfig
++++ b/arch/wasm/Kconfig
+@@ -27,6 +27,11 @@ config WASM
+ 	# which Android's bpfloader opens. Never with BPF_JIT_ALWAYS_ON. Only
+ 	# with BPF_SYSCALL: BPF_CGDEV_ONLY (kw_smp.config) needs it off.
+ 	select HAVE_EBPF_JIT if BPF_SYSCALL
++	# Wasm loads and stores of any width work at any address (only atomics
++	# trap unaligned). With it, the BPF verifier allows unaligned packet
++	# access, as on arm64: Android's rawip tethering programs read the IP
++	# header at a 2-byte offset.
++	select HAVE_EFFICIENT_UNALIGNED_ACCESS
+ 	# ptrace's regsets (arm64's), PTRACE_GET_SYSCALL_INFO, /proc/PID/syscall
+ 	select HAVE_ARCH_TRACEHOOK
+ 	select HAVE_VIRT_CPU_ACCOUNTING_GEN

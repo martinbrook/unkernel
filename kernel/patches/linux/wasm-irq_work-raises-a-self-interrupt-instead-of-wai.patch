@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Mon, 30 Nov 2026 02:09:31 +0000
+Subject: [PATCH] wasm: irq_work raises a self-interrupt instead of waiting for
+ the tick
+
+Queued irq_work ran only from the timer tick (arch_irq_work_has_interrupt()
+false). The BPF memory allocator (bpf_mem_alloc, behind every hash map
+without preallocation) keeps a few elements per CPU and refills them from
+irq_work when it runs low; between ticks a run of map updates from user
+space used the prefilled four and then failed with -ENOMEM. Android's
+ConnectivityService dies on its first writes to netd's
+uid_permission_chunk_map (BPF_F_NO_PREALLOC) that way.
+
+Raise a pending bit instead, WASM_IRQ_WORK in this CPU's word, as other
+architectures raise a self-IPI: it is taken at the next poll (user mode
+checks its word at once, traps, idle, cond_resched(), and on SMP enabling
+interrupts) and runs irq_work_run().
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ arch/wasm/include/asm/irq.h      |  1 +
+ arch/wasm/include/asm/irq_work.h | 10 +++++++---
+ arch/wasm/kernel/irq.c           | 16 ++++++++++++++++
+ 3 files changed, 24 insertions(+), 3 deletions(-)
+
+diff --git a/arch/wasm/include/asm/irq.h b/arch/wasm/include/asm/irq.h
+--- a/arch/wasm/include/asm/irq.h
++++ b/arch/wasm/include/asm/irq.h
+@@ -20,6 +20,7 @@
+ #define WASM_IRQ_SERIAL			12	/* host: a kwserial port has events (data, room, signals, errors) */
+ #define WASM_IRQ_USB			13	/* host: kwusb transfers completed, or a port changed */
+ #define WASM_IRQ_BT			14	/* host: kwbt packets received, room to send, or a controller attached or detached */
++#define WASM_IRQ_WORK			15	/* kernel: irq_work raised on this CPU (arch_irq_work_raise()) */
+ 
+ /*
+  * SMP: inter-processor interrupts are bits of the target CPU's pending word
+diff --git a/arch/wasm/include/asm/irq_work.h b/arch/wasm/include/asm/irq_work.h
+--- a/arch/wasm/include/asm/irq_work.h
++++ b/arch/wasm/include/asm/irq_work.h
+@@ -4,12 +4,16 @@
+ #define _ASM_WASM_IRQ_WORK_H
+ 
+ /*
+- * There is no self-IPI to raise: queued irq_work runs from the timer tick
+- * (irq_work_tick()), and NO_HZ keeps the tick while some is pending.
++ * The self-interrupt is a bit of this CPU's pending word (WASM_IRQ_WORK,
++ * arch_irq_work_raise() in irq.c), taken at the next poll: when user mode
++ * next checks its word (at once, for compiled code), at the next trap, in
++ * idle, in cond_resched(), and on SMP when interrupts are enabled. Waiting
++ * for the tick instead starved users that need their work done before the
++ * next request, such as the BPF memory allocator's refill.
+  */
+ static inline bool arch_irq_work_has_interrupt(void)
+ {
+-	return false;
++	return true;
+ }
+ 
+ #endif /* _ASM_WASM_IRQ_WORK_H */
+diff --git a/arch/wasm/kernel/irq.c b/arch/wasm/kernel/irq.c
+--- a/arch/wasm/kernel/irq.c
++++ b/arch/wasm/kernel/irq.c
+@@ -14,6 +14,7 @@
+ #include <linux/irq-entry-common.h>
+ #include <linux/hardirq.h>
+ #include <linux/interrupt.h>
++#include <linux/irq_work.h>
+ #include <linux/sched.h>
+ #include <linux/atomic.h>
+ #include <linux/export.h>
+@@ -156,6 +157,17 @@ static u32 wasm_pending_irqs(void)
+ 	return pending;
+ }
+ 
++/* irq_work queued on this CPU: take it at the next poll (asm/irq_work.h). */
++void arch_irq_work_raise(void)
++{
++#ifdef CONFIG_SMP
++	kw_irq_raise(smp_processor_id(), BIT(WASM_IRQ_WORK));
++#else
++	/* The host sets bits only while the kernel is suspended. */
++	WRITE_ONCE(wasm_host_irqs, READ_ONCE(wasm_host_irqs) | BIT(WASM_IRQ_WORK));
++#endif
++}
++
+ /* Caller did irqentry_enter*(): we are "in the interrupt" with irqs off. */
+ void wasm_poll_irqs(struct pt_regs *regs)
+ {
+@@ -177,6 +189,10 @@ void wasm_poll_irqs(struct pt_regs *regs)
+ 		kw_prof_tick(regs);
+ 		pending &= ~BIT(WASM_IRQ_PROFILE);
+ 	}
++	if (pending & BIT(WASM_IRQ_WORK)) {
++		irq_work_run();
++		pending &= ~BIT(WASM_IRQ_WORK);
++	}
+ 	for (irq = 0; pending; irq++, pending >>= 1)
+ 		if (pending & 1)
+ 			generic_handle_irq(irq);

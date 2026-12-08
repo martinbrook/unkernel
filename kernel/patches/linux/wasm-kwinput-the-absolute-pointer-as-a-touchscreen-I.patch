@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Tue, 1 Dec 2026 22:30:46 +0000
+Subject: [PATCH] wasm: kwinput: the absolute pointer as a touchscreen
+ (INPUT_KWINPUT_TOUCHSCREEN)
+
+Android's input reader takes absolute axes only with BTN_TOUCH, so it
+ignored kwinput's tablet (mouse buttons, no INPUT_PROP_DIRECT) and the
+page had no way to touch the screen. With INPUT_KWINPUT_TOUCHSCREEN the
+tablet is "kwinput touchscreen": BTN_TOUCH and INPUT_PROP_DIRECT, no
+wheel or mouse buttons. The host is unchanged: its left button on the
+tablet is reported as BTN_TOUCH and the other buttons are dropped.
+Desktops (libinput, X) want the tablet, so the option defaults to off;
+kw_defconfig turns it on for the Android kernel.
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ drivers/input/Kconfig   | 12 ++++++++++++
+ drivers/input/kwinput.c | 43 ++++++++++++++++++++++++++++++++---------
+ 2 files changed, 46 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/input/Kconfig b/drivers/input/Kconfig
+--- a/drivers/input/Kconfig
++++ b/drivers/input/Kconfig
+@@ -161,6 +161,18 @@ config INPUT_KWINPUT
+ 	  host of a unkernel instance (js/core/input.ts). They are
+ 	  registered only when the host has a display (FB_KWFB).
+ 
++config INPUT_KWINPUT_TOUCHSCREEN
++	bool "unkernel host absolute pointer as a touchscreen"
++	depends on INPUT_KWINPUT
++	help
++	  Make kwinput's absolute pointer a touchscreen (BTN_TOUCH and
++	  INPUT_PROP_DIRECT, named "kwinput touchscreen") instead of a
++	  tablet with mouse buttons. Android takes absolute axes only with
++	  BTN_TOUCH; desktops (libinput, X) want the tablet. The host
++	  sends the same events either way: its left button is the touch.
++
++	  Say N unless the guest is Android.
++
+ config INPUT_KUNIT_TEST
+ 	tristate "KUnit tests for Input" if !KUNIT_ALL_TESTS
+ 	depends on INPUT && KUNIT
+diff --git a/drivers/input/kwinput.c b/drivers/input/kwinput.c
+--- a/drivers/input/kwinput.c
++++ b/drivers/input/kwinput.c
+@@ -17,6 +17,13 @@
+  *    evdev driver as an absolute pointer scaled to the screen.
+  * Separate devices, so that each classifies the usual way.
+  *
++ * With INPUT_KWINPUT_TOUCHSCREEN the absolute pointer is a touchscreen
++ * instead ("kwinput touchscreen"): BTN_TOUCH in place of the buttons and
++ * INPUT_PROP_DIRECT, which Android's input reader needs to take it as a
++ * touchscreen (it ignores absolute axes without BTN_TOUCH). The host still
++ * sends BTN_LEFT for a press (js/core/input.ts is unchanged); the handler
++ * reports it as BTN_TOUCH and drops the other buttons.
++ *
+  * The host queues events and raises WASM_IRQ_INPUT in wasm_host_irqs; like
+  * the other host interrupts it is polled when user mode returns to the
+  * kernel and in the idle loop. The handler pulls the events into a static
+@@ -82,9 +89,18 @@ static irqreturn_t kwinput_irq(int irq, void *dev_id)
+ 		for (i = 0; i < n; i++) {
+ 			const struct kwinput_event *e = &kwinput_buf[i];
+ 
+-			if (e->dev < KWINPUT_NDEV)
+-				input_event(kwinput_dev[e->dev], e->type,
+-					    e->code, e->value);
++			u16 code = e->code;
++
++			if (e->dev >= KWINPUT_NDEV)
++				continue;
++			if (IS_ENABLED(CONFIG_INPUT_KWINPUT_TOUCHSCREEN) &&
++			    e->dev == KWINPUT_TABLET && e->type == EV_KEY) {
++				if (code != BTN_LEFT)
++					continue;
++				code = BTN_TOUCH;
++			}
++			input_event(kwinput_dev[e->dev], e->type, code,
++				    e->value);
+ 		}
+ 	} while (n == KWINPUT_BATCH);
+ 	return IRQ_HANDLED;
+@@ -170,7 +186,9 @@ static int __init kwinput_init(void)
+ 
+ 	kbd = kwinput_alloc(KWINPUT_KEYBOARD, "kwinput keyboard", 1);
+ 	mouse = kwinput_alloc(KWINPUT_MOUSE, "kwinput mouse", 2);
+-	tablet = kwinput_alloc(KWINPUT_TABLET, "kwinput tablet", 3);
++	tablet = kwinput_alloc(KWINPUT_TABLET,
++			       IS_ENABLED(CONFIG_INPUT_KWINPUT_TOUCHSCREEN) ?
++			       "kwinput touchscreen" : "kwinput tablet", 3);
+ 	if (!kbd || !mouse || !tablet) {
+ 		err = -ENOMEM;
+ 		goto err_free;
+@@ -190,10 +208,15 @@ static int __init kwinput_init(void)
+ 
+ 	input_set_abs_params(tablet, ABS_X, 0, KWINPUT_ABS_MAX, 0, 0);
+ 	input_set_abs_params(tablet, ABS_Y, 0, KWINPUT_ABS_MAX, 0, 0);
+-	input_set_capability(tablet, EV_REL, REL_WHEEL);
+-	input_set_capability(tablet, EV_KEY, BTN_LEFT);
+-	input_set_capability(tablet, EV_KEY, BTN_RIGHT);
+-	input_set_capability(tablet, EV_KEY, BTN_MIDDLE);
++	if (IS_ENABLED(CONFIG_INPUT_KWINPUT_TOUCHSCREEN)) {
++		input_set_capability(tablet, EV_KEY, BTN_TOUCH);
++		__set_bit(INPUT_PROP_DIRECT, tablet->propbit);
++	} else {
++		input_set_capability(tablet, EV_REL, REL_WHEEL);
++		input_set_capability(tablet, EV_KEY, BTN_LEFT);
++		input_set_capability(tablet, EV_KEY, BTN_RIGHT);
++		input_set_capability(tablet, EV_KEY, BTN_MIDDLE);
++	}
+ 
+ 	kwinput_dev[KWINPUT_KEYBOARD] = kbd;
+ 	kwinput_dev[KWINPUT_MOUSE] = mouse;
+@@ -217,7 +240,9 @@ static int __init kwinput_init(void)
+ 		kbd = mouse = NULL;
+ 		goto err_irq;
+ 	}
+-	pr_info("kwinput: host keyboard, mouse and tablet\n");
++	pr_info("kwinput: host keyboard, mouse and %s\n",
++		IS_ENABLED(CONFIG_INPUT_KWINPUT_TOUCHSCREEN) ?
++		"touchscreen" : "tablet");
+ 	return 0;
+ 
+ err_irq:

@@ -82,6 +82,9 @@
 #                  instead of vendor/build/initramfs and vendor/build/bundle, and does not
 #                  copy unkernel.wasm to web/kernel/ (a build beside the main outputs);
 #                  KW_DISTRO_OUT=dir does the same for `distro` (guest/README.md)
+#   KW_ANDROID=1   build the Android kernel: kw_android.config (and on SMP
+#                  kw_android_smp.config) merged last; give it its own KW_BUILD
+#                  (e.g. vendor/build-android) so the default kernel's outputs stay
 #   KW_SMP=1|0     1: the bundle must carry the SMP patch (fail otherwise); 0: no SMP
 #                  kernel in `all` and no patch in the bundle. Default: `all` builds
 #                  both and requires it, every other step adds it when it matches
@@ -353,12 +356,18 @@ check_config() {
 
 # build_kernel [up|smp]: the UP kernel (kw_defconfig) into KOUT, or the SMP
 # kernel (kw_defconfig + kw_smp.config, kwemu with atomics) into KOUT_SMP,
-# from the same tree, then lowered (vmlinux32.wasm).
+# from the same tree, then lowered (vmlinux32.wasm). KW_ANDROID=1 merges
+# kw_android.config (and on SMP kw_android_smp.config) last: the Android
+# kernel.
 build_kernel() {
 	local variant="${1:-up}" out="$kout" frags=(kw_defconfig) f stale= kwemu
 	if [ "$variant" = smp ]; then
 		out="$kout_smp"
 		frags+=(kw_smp.config)
+	fi
+	if [ "${KW_ANDROID:-0}" = 1 ]; then
+		frags+=(kw_android.config)
+		[ "$variant" = smp ] && frags+=(kw_android_smp.config)
 	fi
 	[ -x "$toolchain/wasm-ld" ] && [ "$(cat "$toolchain/.llvm-patches" 2>/dev/null)" = "$(llvm_patches_sum)" ] ||
 		build_toolchain
@@ -373,12 +382,15 @@ build_kernel() {
 	# (Re)configure when there is no .config or a fragment changed since, and
 	# then check the result.
 	[ -f "$out/.config" ] || stale=1
+	# another set of fragments than the last configure (KW_ANDROID switched)
+	[ "$(cat "$out/.kw-frags" 2>/dev/null)" = "${frags[*]}" ] || stale=1
 	for f in "${frags[@]}"; do
 		[ "$ksrc/arch/wasm/configs/$f" -nt "$out/.config" ] && stale=1
 	done
 	if [ -n "$stale" ]; then
 		"${make_cmd[@]}" "${frags[@]}"
 		check_config "$out" "${frags[@]}" || exit 1
+		echo "${frags[*]}" > "$out/.kw-frags"
 	fi
 	"${make_cmd[@]}" -j"$jobs" vmlinux
 	echo "kernel ($variant): $out/vmlinux"

@@ -299,6 +299,25 @@ has moved a lot:
 | IPV6 | +467 KB | +170 KB | 52 KiB | `::1` ping worked; out of scope for now |
 | BPF_SYSCALL + CGROUP_BPF | +903 KB | +313 KB | 112 KiB | `docker run` (runc/crun device cgroup) worked with it |
 
+## The Android kernel
+
+`kw_android.config` (and on SMP `kw_android_smp.config`), merged last when
+`KW_ANDROID=1 kernel/build.sh` builds the Android kernel (on the fork's
+`android` branches; give it its own `KW_BUILD`), turns on what AOSP needs
+and the default kernel leaves off for its size; each group is commented
+in the fragment. In short: binder and binderfs (the binder_alloc KUnit
+test runs only with `kunit.enable=1`), SELinux and audit, eBPF on the
+interpreter with cgroup BPF (`BPF_JIT` only for the `bpf_jit_*` sysctls
+bpfloader opens: the arch selects `HAVE_EBPF_JIT` only with
+`BPF_SYSCALL`, so the default SMP kernel keeps `BPF_CGDEV_ONLY`), the
+cgroup controllers (cpuset as a cgroup v1 hierarchy on SMP), IPv6,
+netfilter, traffic control and IPsec with their algorithms, quotas,
+bootconfig, device-mapper (dm-linear, for dynamic partitions),
+tracepoints, perf events and BPF on tracepoints (bpfloader's gpuMem and
+timeInState), `/proc/config.gz`, and kwinput's touchscreen.
+`android-base-gaps.md` lists what android-base.config asks for that the
+fragment still lacks.
+
 ## Measuring an option
 
 Copy a built `$KOUT`, append the option to its `.config`, run `make

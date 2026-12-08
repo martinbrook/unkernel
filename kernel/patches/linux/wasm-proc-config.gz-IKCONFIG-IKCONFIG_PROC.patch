@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Martin Brook <martin.brook100@googlemail.com>
+Date: Mon, 30 Nov 2026 15:24:07 +0000
+Subject: [PATCH] wasm: /proc/config.gz (IKCONFIG, IKCONFIG_PROC)
+
+Android's framework reads the kernel config through libkernelconfigs and
+aborts when it can't: ActivityManager's cached-apps memory snapshot calls
+Debug.isVmapStack(), which CHECKs that /proc/config.gz loads, and kills
+system_server a few minutes after boot; input key layouts that name
+required configs do the same.
+
+configs.c defines kernel_config_data in an asm block with .incbin, which
+clang can't build for wasm. On wasm the same bytes, IKCFG_ST/IKCFG_ED
+markers included, come in as a C array from config_data.gz.inc, the
+gzipped config as byte values made with od in kernel/Makefile.
+kw_defconfig turns IKCONFIG and IKCONFIG_PROC on (about 12 KiB).
+
+Co-Authored-By: Martin Brook <martin.brook100@googlemail.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014iWko3BMhGF565cUKkg3Ja
+---
+ kernel/Makefile  | 10 ++++++++++
+ kernel/configs.c | 18 ++++++++++++++++++
+ 2 files changed, 28 insertions(+)
+
+diff --git a/kernel/Makefile b/kernel/Makefile
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -152,6 +152,16 @@ KCOV_INSTRUMENT_kstack_erase.o := n
+ obj-$(CONFIG_SCF_TORTURE_TEST) += scftorture.o
+ 
+ $(obj)/configs.o: $(obj)/config_data.gz
++ifdef CONFIG_WASM
++# configs.c includes the gzipped config as C byte values on wasm.
++$(obj)/configs.o: $(obj)/config_data.gz.inc
++
++targets += config_data.gz.inc
++quiet_cmd_bytes_inc = GEN     $@
++      cmd_bytes_inc = od -An -v -tx1 $< | sed -e 's/\([0-9a-f][0-9a-f]\)/0x\1,/g' > $@
++$(obj)/config_data.gz.inc: $(obj)/config_data.gz FORCE
++	$(call if_changed,bytes_inc)
++endif
+ 
+ targets += config_data config_data.gz
+ $(obj)/config_data.gz: $(obj)/config_data FORCE
+diff --git a/kernel/configs.c b/kernel/configs.c
+--- a/kernel/configs.c
++++ b/kernel/configs.c
+@@ -20,6 +20,21 @@
+  * "IKCFG_ST" and "IKCFG_ED" are used to extract the config data from
+  * a binary kernel image or a module. See scripts/extract-ikconfig.
+  */
++#ifdef CONFIG_WASM
++/*
++ * The wasm object format has no assembler-defined data symbols that clang
++ * can take from the asm block below (it crashes on it), so the same bytes,
++ * markers included, come in as a C array. config_data.gz.inc is the gzipped
++ * config as a list of byte values (kernel/Makefile).
++ */
++static const char kernel_config_blob[] __used = {
++	'I', 'K', 'C', 'F', 'G', '_', 'S', 'T',
++#include "config_data.gz.inc"
++	'I', 'K', 'C', 'F', 'G', '_', 'E', 'D',
++};
++#define kernel_config_data	(kernel_config_blob[8])
++#define kernel_config_data_end	(kernel_config_blob[sizeof(kernel_config_blob) - 8])
++#else
+ asm (
+ "	.pushsection .rodata, \"a\"		\n"
+ "	.ascii \"IKCFG_ST\"			\n"
+@@ -31,11 +46,14 @@ asm (
+ "	.ascii \"IKCFG_ED\"			\n"
+ "	.popsection				\n"
+ );
++#endif /* CONFIG_WASM */
+ 
+ #ifdef CONFIG_IKCONFIG_PROC
+ 
++#ifndef CONFIG_WASM
+ extern char kernel_config_data;
+ extern char kernel_config_data_end;
++#endif
+ 
+ static ssize_t
+ ikconfig_read_current(struct file *file, char __user *buf,
