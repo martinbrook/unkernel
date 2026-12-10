@@ -12,6 +12,9 @@
 // The chunks fetched of system and vendor are kept in OPFS across boots
 // (HttpDiskSpec.cache, js/web/chunk-cache.ts) until the image changes;
 // ?cache=0 reads them from the network every time.
+// The guest's network: ?wisp=URL[,URL...] gives it eth0 through those Wisp
+// servers (the vendor image declares android.hardware.ethernet, so
+// Android's EthernetService takes it and runs DHCP); none without it.
 // The console is a wterm; the stats show what each disk fetched or holds and
 // when the shell's prompt first showed. window.android has them, and the
 // console's tail, for tests.
@@ -52,6 +55,8 @@ const memoryMiB = num("mem", 2048), cpus = num("cpus", 2);
 const gpu = params.get("gpu") !== "0";
 const linked = params.get("link") !== "0";
 const cached = params.get("cache") !== "0";
+/** ?wisp=URL[,URL...]: the guest's network (kwnet over the SDK's NetStack) through those Wisp servers; none without it. */
+const wispServers = (params.get("wisp") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const [dispW, dispH] = (/^(\d+)x(\d+)$/.exec(params.get("display") ?? "") ?? [, "720", "1280"]).slice(1).map(Number) as [number, number];
 const url = (name: string) => new URL(`/android/${name}`, location.href).href;
 
@@ -304,6 +309,8 @@ async function boot() {
 			worker: true,
 			// adbd's vsock, for the host link's adb
 			vsock: true,
+			// Ethernet (eth0, DHCP and DNS from the NetStack) through ?wisp=
+			...(wispServers.length ? { net: { kind: "net" as const, backend: { kind: "wisp" as const, servers: wispServers } } } : {}),
 			// gl only for virtio-gpu 3D: Android has no kwbox, so no vtest
 			// forwarder to start (it would time out with a warning)
 			...(gpu ? { gpu: true, gl: { forwarder: false }, display: { width: dispW, height: dispH } } : {}),

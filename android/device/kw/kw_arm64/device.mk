@@ -67,6 +67,11 @@ PRODUCT_PACKAGES += \
 # Launcher3 crashes on it
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml
+# Ethernet: the page's kwnet device (eth0, with ?wisp=) is only taken by
+# EthernetService when the device declares it; the NetworkStack runs DHCP
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.ethernet.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.ethernet.xml
+
 # less what kw has no hardware or HAL for: Bluetooth, camera, sensors
 # (kw_unavailable_features.xml)
 PRODUCT_COPY_FILES += \
