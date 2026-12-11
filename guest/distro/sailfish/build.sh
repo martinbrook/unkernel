@@ -26,7 +26,8 @@
 #                             and pins.sh, so that a change to any of them
 #                             makes a new one; /dev, /proc, /sys, /run and
 #                             /tmp are left empty; SAILFISH_TARBALL=file
-#                             skips all of this
+#                             skips all of this; mic's package cache is kept
+#                             in vendor/sailfish/mic-cache
 #
 # The image around it, as for GNOME OS:
 #   /sbin/init                Sailfish OS's (-> systemd)
@@ -92,6 +93,9 @@ if [ -z "${SAILFISH_TARBALL:-}" ]; then
 		sdk_mount sysfs /sys -t sysfs
 		sdk_mount /dev /dev --rbind
 		sdk_mount "$work" /kw --bind
+		# mic's package cache, kept across builds (the work directory is not).
+		mkdir -p "$vendor/sailfish/mic-cache"
+		sdk_mount "$vendor/sailfish/mic-cache" /kw/cache --bind
 		sudo cp -L /etc/resolv.conf "$sdk/etc/resolv.conf"
 		echo "sailfish: mic in $sdk (log: $work/mic.log)"
 		sudo chroot "$sdk" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C /bin/bash -euc '
