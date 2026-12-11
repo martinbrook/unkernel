@@ -121,8 +121,13 @@ distro_images() {
 				{ "$bin/fsck.erofs" "$distro_out/$name.erofs.tmp"; exit 1; }
 			# What it reads back is what went in (fsck alone checks
 			# only the structure).
+			[ ! -d "$distro_out/$name.erofs.x" ] || chmod -R u+rwX "$distro_out/$name.erofs.x"
 			rm -rf "$distro_out/$name.erofs.x"
 			"$bin/fsck.erofs" --extract="$distro_out/$name.erofs.x" --no-preserve "$distro_out/$name.erofs.tmp" >/dev/null
+			# Readable, as STAGE is (distro_unpack): files and
+			# directories of mode 000 or 500 (Sailfish OS's /etc/shadow,
+			# lipstick's devicelock) are extracted with it.
+			chmod -R u+rwX "$distro_out/$name.erofs.x"
 			diff -r --no-dereference "$stage" "$distro_out/$name.erofs.x" >&2 ||
 				{ echo "distro: $name.erofs does not read back as $stage" >&2; exit 1; }
 			rm -rf "$distro_out/$name.erofs.x"
