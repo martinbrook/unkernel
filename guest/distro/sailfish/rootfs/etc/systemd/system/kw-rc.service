@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 martin brook
+# The kw layer's rc (/usr/lib/kw/rc, from the base) under systemd: hostname,
+# binfmt_misc and the WASI format, device groups, kwbox hotplug, wland's
+# relay with kw.wayland=1. The mounts it would make, systemd has made.
+
+[Unit]
+Description=unkernel: the kw layer's rc
+DefaultDependencies=no
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/kw/rc

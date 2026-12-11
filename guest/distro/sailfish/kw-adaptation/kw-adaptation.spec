@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 martin brook
+# kw-adaptation: what a Sailfish OS device adaptation gives the image,
+# for unkernel (no droid-hal, no libhybris): the ssu board, the user
+# session (defaultuser, uid 100000, logged in at boot), the compositor's
+# Qt platform (eglfs on KMS; a placeholder until stage 2 boots it), the
+# network (connman on eth0) and mce's display policy (never blank). A
+# skeleton: build.sh builds it in the Platform SDK, noarch, from this spec
+# alone.
+
+Name:       kw-adaptation
+Version:    0.1
+Release:    1
+Summary:    unkernel device adaptation for Sailfish OS
+License:    GPLv2+
+BuildArch:  noarch
+Requires:   ssu
+Requires:   connman
+Requires:   mce
+Requires:   lipstick-jolla-home-qt5
+
+%description
+The device adaptation of Sailfish OS on unkernel: ssu board mapping,
+the compositor's eglfs (KMS) environment,
+connman on eth0 and mce's display blanking off.
+
+%prep
+
+%build
+
+%install
+# ssu: the board is "unkernel" wherever this package is installed.
+install -d %{buildroot}%{_datadir}/ssu/board-mappings.d
+cat > %{buildroot}%{_datadir}/ssu/board-mappings.d/05-kw.ini <<'EOF'
+[file.exists]
+unkernel=/usr/share/kw-adaptation/board
+
+[unkernel]
+deviceManufacturer=unkernel
+deviceModel=unkernel
+prettyModel=unkernel
+family=kw
+arch-family=aarch64
+disabled-repos=adaptation
+EOF
+install -d %{buildroot}%{_datadir}/kw-adaptation
+echo unkernel > %{buildroot}%{_datadir}/kw-adaptation/board
+
+# The compositor (lipstick) on eglfs with the KMS integration, on Mesa
+# (llvmpipe): lipstick.service reads /var/lib/environment/compositor/*.conf.
+# The session itself is stock Sailfish OS: graphical.target starts
+# start-user-session, which logs in the user of UID_MIN (100000,
+# defaultuser; the kickstart makes it) with autologin@100000.
+install -d %{buildroot}/var/lib/environment/compositor
+cat > %{buildroot}/var/lib/environment/compositor/60-kw.conf <<'EOF'
+QT_QPA_PLATFORM=eglfs
+QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+QT_QPA_EGLFS_KMS_CONFIG=/etc/kw-adaptation/kms.json
+QT_QPA_EGLFS_HIDECURSOR=1
+LIPSTICK_OPTIONS=-plugin evdevtouch -plugin evdevkeyboard
+EOF
+install -d %{buildroot}%{_sysconfdir}/kw-adaptation
+cat > %{buildroot}%{_sysconfdir}/kw-adaptation/kms.json <<'EOF'
+{
+  "device": "/dev/dri/card0",
+  "hwcursor": false,
+  "pbuffers": true,
+  "outputs": [ { "name": "Virtual-1", "mode": "preferred" } ]
+}
+EOF
+
+# connman: eth0 by DHCP.
+install -d %{buildroot}/var/lib/connman
+cat > %{buildroot}/var/lib/connman/kw-eth0.config <<'EOF'
+[global]
+Name = unkernel
+Description = unkernel: eth0 by DHCP
+
+[service_kw_eth0]
+Type = ethernet
+IPv4 = dhcp
+IPv6 = off
+EOF
+
+# mce: the display never blanks nor dims on its own (inhibit_blank_mode
+# 3: stay on), in the key=value form of mce's /etc/mce/*.conf.
+install -d %{buildroot}%{_sysconfdir}/mce
+cat > %{buildroot}%{_sysconfdir}/mce/90-kw-display.conf <<'EOF'
+/system/osso/dsm/display/inhibit_blank_mode=3
+EOF
+
+%files
+%{_datadir}/ssu/board-mappings.d/05-kw.ini
+%{_datadir}/kw-adaptation/board
+%dir %{_sysconfdir}/kw-adaptation
+%config %{_sysconfdir}/kw-adaptation/kms.json
+/var/lib/environment/compositor/60-kw.conf
+/var/lib/connman/kw-eth0.config
+%config %{_sysconfdir}/mce/90-kw-display.conf

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 martin brook
+# The console: kwtty login on hvc0 (the image's user where it has one, else
+# root; kw.user= on the command line), respawned, in place of
+# serial-getty@hvc0 (masked).
+
+[Unit]
+Description=unkernel: console login on hvc0
+After=kw-rc.service systemd-user-sessions.service
+Conflicts=shutdown.target
+
+[Service]
+ExecStart=/usr/bin/kwbox tty login
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/hvc0
+TTYReset=no
+TTYVHangup=no
+Restart=always
+RestartSec=1
+KillMode=process
