@@ -2,14 +2,14 @@
 # Copyright (C) 2026 martin brook
 # kw-adaptation: what a Sailfish OS device adaptation gives the image,
 # for unkernel (no droid-hal, no libhybris): the ssu board, the user
-# session (defaultuser, uid 100000, logged in at boot), the compositor's
-# Qt platform (eglfs on KMS; a placeholder until stage 2 boots it), the
-# network (connman on eth0) and mce's display policy (never blank). A
-# skeleton: build.sh builds it in the Platform SDK, noarch, from this spec
-# alone.
+# session (defaultuser, uid 100000, logged in at boot without a VT),
+# the compositor's Qt platform (eglfs on KMS; a placeholder until it has
+# a display), the network (connman on eth0) and mce's display policy
+# (never blank). build.sh builds it in the Platform SDK, noarch, from
+# this spec alone.
 
 Name:       kw-adaptation
-Version:    0.1
+Version:    0.2
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -21,7 +21,7 @@ Requires:   lipstick-jolla-home-qt5
 
 %description
 The device adaptation of Sailfish OS on unkernel: ssu board mapping,
-the compositor's eglfs (KMS) environment,
+autologin without a VT, the compositor's eglfs (KMS) environment,
 connman on eth0 and mce's display blanking off.
 
 %prep
@@ -69,6 +69,16 @@ cat > %{buildroot}%{_sysconfdir}/kw-adaptation/kms.json <<'EOF'
 }
 EOF
 
+# autologin@.service has TTYPath=/dev/tty7, from which pam_systemd takes
+# VT 7 for the session, and logind refuses it ("Seat has no VTs but VT
+# number not 0": unkernel has no VTs), so the PAM session, the autologin
+# and user@100000 fail. No TTY: a session without a VT.
+install -d %{buildroot}%{_unitdir}/autologin@.service.d
+cat > %{buildroot}%{_unitdir}/autologin@.service.d/60-kw-novt.conf <<'EOF'
+[Service]
+TTYPath=
+EOF
+
 # connman: eth0 by DHCP.
 install -d %{buildroot}/var/lib/connman
 cat > %{buildroot}/var/lib/connman/kw-eth0.config <<'EOF'
@@ -92,6 +102,7 @@ EOF
 %files
 %{_datadir}/ssu/board-mappings.d/05-kw.ini
 %{_datadir}/kw-adaptation/board
+%{_unitdir}/autologin@.service.d/60-kw-novt.conf
 %dir %{_sysconfdir}/kw-adaptation
 %config %{_sysconfdir}/kw-adaptation/kms.json
 /var/lib/environment/compositor/60-kw.conf
