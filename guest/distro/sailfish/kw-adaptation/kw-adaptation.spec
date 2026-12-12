@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.6
+Version:    0.7
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -121,11 +121,14 @@ IPv4 = dhcp
 IPv6 = off
 EOF
 
-# mce: the display never blanks nor dims on its own (inhibit_blank_mode
-# 3: stay on), in the key=value form of mce's /etc/mce/*.conf.
+# mce: the display never blanks nor dims on its own, in the key=value
+# form of mce's /etc/mce/*.conf: inhibit_blank_mode 3 (stay on) holds only
+# while unlocked, and from the lockscreen mce blanks after 10 s anyway, so
+# also display_never_blank.
 install -d %{buildroot}%{_sysconfdir}/mce
 cat > %{buildroot}%{_sysconfdir}/mce/90-kw-display.conf <<'EOF'
 /system/osso/dsm/display/inhibit_blank_mode=3
+/system/osso/dsm/display/display_never_blank=1
 EOF
 
 %files
