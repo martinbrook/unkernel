@@ -15,8 +15,9 @@
 //   prefix's d: focus or minimize; hideDisplay() when the Browser or a
 //   system app opens over it). Whether it is shown is the WM's (wm.ts
 //   isVisible(): not minimized; in compact mode the top one). Its geometry is kept for the next
-//   program; the first one opens at a 4:3 box (DEFAULT_MODE scaled down to
-//   fit the workspace) in its middle;
+//   program; the first one opens at a 4:3 box (DEFAULT_MODE, or the
+//   distro's defaultMode: Sailfish OS's portrait phone, scaled down to fit
+//   the workspace) in its middle;
 // - the mode: when a program first opens /dev/fb0 the kernel asks for a
 //   size, and gets the Display window's content box in CSS pixels (size());
 //   before the window exists, the box it would open at (its last geometry,
@@ -86,6 +87,8 @@ export interface DisplayUiOptions {
 	appCursor: () => boolean;
 	/** Give the current terminal the keyboard focus (desktop, while no program reads the keyboard). */
 	focusTerminal: () => void;
+	/** The first window's content box, in place of DEFAULT_MODE (a distro made for a portrait phone). */
+	defaultMode?: { w: number; h: number };
 }
 
 export interface DisplayUi {
@@ -179,8 +182,9 @@ function openGeom(area: { w: number; h: number }): Geom & { maximized: boolean }
 	if (lastGeom) return lastGeom;
 	const t = titleH();
 	const maxW = area.w - 2 * MARGIN_X - 2 * BORDER, maxH = area.h - 2 * MARGIN_Y - t - 2 * BORDER;
-	const s = Math.max(0.2, Math.min(1, maxW / DEFAULT_MODE.w, maxH / DEFAULT_MODE.h));
-	const w = Math.floor(DEFAULT_MODE.w * s) + 2 * BORDER, h = Math.floor(DEFAULT_MODE.h * s) + t + 2 * BORDER;
+	const m = current?.defaultMode ?? DEFAULT_MODE;
+	const s = Math.max(0.2, Math.min(1, maxW / m.w, maxH / m.h));
+	const w = Math.floor(m.w * s) + 2 * BORDER, h = Math.floor(m.h * s) + t + 2 * BORDER;
 	return { x: Math.max(0, Math.round((area.w - w) / 2)), y: Math.max(0, Math.round((area.h - h) / 2)), w, h, maximized: false };
 }
 

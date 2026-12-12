@@ -178,6 +178,8 @@ export function start(): void {
 		vm: () => (vm instanceof KernelInstance || vm instanceof WorkerKernel ? vm : null), touch: cfg.mobile, sendTty: (s) => KW.term?.send(s),
 		appCursor: () => !!KW.term?.appCursor(),
 		focusTerminal: () => KW.term?.focus(),
+		// Sailfish OS is a phone's: a portrait window (540x960, the size of its z1.0 graphics).
+		defaultMode: cfg.guest === "sailfish" ? { w: 540, h: 960 } : undefined,
 	});
 
 	// --- data disk (persistent /data) -------------------------------------------

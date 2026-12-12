@@ -412,7 +412,7 @@ deploying the page needs no kernel toolchain.
   it and goes when it lets go; closing or minimizing it only hides the
   picture. The mode offered to the guest is the window's content box in
   CSS pixels (before the window exists, the box it would open at: its
-  last geometry, else a 4:3 box in the workspace's middle; turned while it
+  last geometry, else a 4:3 box in the workspace's middle, or Sailfish OS's portrait 540x960 (display.ts defaultMode); turned while it
   covers a portrait phone turned), and the canvas is scaled to fit. kwfb
   takes it at a program's first open; virtio-gpu (guest GL) is told when
   the box settles at another size while shown (a ResizeObserver,
