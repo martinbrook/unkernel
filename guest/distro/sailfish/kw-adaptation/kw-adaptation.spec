@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.2
+Version:    0.3
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -18,11 +18,21 @@ Requires:   ssu
 Requires:   connman
 Requires:   mce
 Requires:   lipstick-jolla-home-qt5
+# ohm's audio and resource policy (ohmd fails without its dres module:
+# "module dres failed to load but listed in require"): the rule engine,
+# the resolver (dres) and the basic rules, as a device adaptation pulls
+# them in, and signaling, whose methods dres imports. Not ohm-plugin-
+# console, which dres can do without: with dres.ini it would listen on
+# 0.0.0.0:3000.
+Requires:   ohm-plugin-resolver
+Requires:   ohm-plugin-ruleengine
+Requires:   ohm-plugin-signaling
+Requires:   policy-settings-common
 
 %description
 The device adaptation of Sailfish OS on unkernel: ssu board mapping,
 autologin without a VT, the compositor's eglfs (KMS) environment,
-connman on eth0 and mce's display blanking off.
+connman on eth0, mce's display blanking off and ohm's basic policy.
 
 %prep
 
