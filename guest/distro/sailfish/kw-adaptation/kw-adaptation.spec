@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.5
+Version:    0.6
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -87,11 +87,16 @@ EOF
 # autologin@.service has TTYPath=/dev/tty7, from which pam_systemd takes
 # VT 7 for the session, and logind refuses it ("Seat has no VTs but VT
 # number not 0": unkernel has no VTs), so the PAM session, the autologin
-# and user@100000 fail. No TTY: a session without a VT.
+# and user@100000 fail. No TTY: a session without a VT. A session
+# without a TTY has no seat either, unless XDG_SEAT names one: on seat0
+# it is the seat's active session, which lipstick needs to show its UI
+# (else "could not activate session" and a black screen) and sailjaild
+# to know the user apps launch as (else "Invalid user id: 4294967295").
 install -d %{buildroot}%{_unitdir}/autologin@.service.d
 cat > %{buildroot}%{_unitdir}/autologin@.service.d/60-kw-novt.conf <<'EOF'
 [Service]
 TTYPath=
+Environment=XDG_SEAT=seat0
 EOF
 
 # lipstick (Type=notify) has a minute to start; on the emulated CPU with
