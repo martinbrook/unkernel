@@ -8,7 +8,9 @@
 // touch input, the touch controls, and the page-covering layer.
 // - the window: a desktop window (wm.ts; id DISPLAY_WIN, "Display", Dock
 //   item #dock-display) opens, focused, when a program attaches the display
-//   (onDisplay(mode)) and goes away when it lets go. Its content is one
+//   (onDisplay(mode)) and goes away 30 s after it lets go, unless another
+//   program takes the display in that time (RELEASE_GRACE_MS: the window
+//   keeps its last frame meanwhile). Its content is one
 //   element (#fb-layer, displayHost()) that Display.tsx renders into. Closing
 //   or minimizing it only hides the picture: the program keeps running and
 //   the Dock item brings it back (setDisplayShown(), toggleDisplay(), the
@@ -173,6 +175,10 @@ const stripH = (): number => (document.documentElement.classList.contains("kb") 
 
 /** The workspace's size, or a guess before it is measured (the Dock's strip taken off). */
 const areaOf = (s: WmState): { w: number; h: number } => (s.area.w > 0 && s.area.h > 0 ? s.area : { w: innerWidth, h: Math.max(1, innerHeight - 64) });
+
+/** How long the window stays after a program lets go of the display (onDisplay(null)), for the next one. */
+const RELEASE_GRACE_MS = 30_000;
+let releaseTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The last Display window's geometry, for the next program. */
 let lastGeom: (Geom & { maximized: boolean }) | null = null;
@@ -434,10 +440,19 @@ export function createDisplayUi(opts: DisplayUiOptions): DisplayUi {
 		},
 		onDisplay(mode) {
 			if (!mode) {
-				$.set((s) => ({ display: { ...s.display, attached: false } }));
-				closeWindow();
+				// Kept for RELEASE_GRACE_MS, with its last frame (nothing new to paint), in case
+				// another program takes the display: Sailfish OS's first-boot wizard hands it to
+				// lipstick about 20 s after letting go. Closed only if none does.
+				clearTimeout(releaseTimer);
+				releaseTimer = setTimeout(() => {
+					releaseTimer = undefined;
+					$.set((s) => ({ display: { ...s.display, attached: false } }));
+					closeWindow();
+				}, RELEASE_GRACE_MS);
 				return;
 			}
+			clearTimeout(releaseTimer);
+			releaseTimer = undefined;
 			const was = $.get().display.attached;
 			$.set((s) => ({ display: { ...s.display, attached: true, width: mode.width, height: mode.height } }));
 			if (!was || !wm.get(DISPLAY_WIN)) openWindow();
