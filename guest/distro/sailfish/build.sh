@@ -91,6 +91,10 @@ sdk_mount_kernel_fs() {
 	sdk_mount proc /proc -t proc
 	sdk_mount sysfs /sys -t sysfs
 	sdk_mount /dev /dev --rbind
+	# A slave copy: the host's /dev is a shared mount, so without this the
+	# umount -R of sdk_umount (and mic's own unmounts in the chroot) would
+	# unmount the host's /dev/pts and /dev/shm as well.
+	sudo mount --make-rslave "$sdk/dev"
 }
 # sdk_run_user SCRIPT: bash -euc SCRIPT in the SDK as kwbuild.
 sdk_run_user() {
