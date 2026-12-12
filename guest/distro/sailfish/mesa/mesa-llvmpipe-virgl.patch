@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 martin brook
+# Sailfish OS's Mesa (github.com/sailfishos/mesa, rpm/mesa-llvmpipe.spec at
+# the tag in pins.sh) with Gallium's virgl driver as well as llvmpipe
+# (virtio_gpu_dri.so: guest GL through the page's virglrenderer), stripped,
+# and a release (2.kw1) above Jolla's, so that the image takes these
+# packages in place of the repositories' (build.sh). libEGL keeps
+# EGL_WL_bind_wayland_display and wl_drm, which Mesa 24.1 builds with the
+# Wayland platform and lipstick's Qt 5.6 compositor needs.
+
+diff --git a/rpm/mesa-llvmpipe.spec b/rpm/mesa-llvmpipe.spec
+index d679b08..8f7a109 100644
+--- a/rpm/mesa-llvmpipe.spec
++++ b/rpm/mesa-llvmpipe.spec
+@@ -7,8 +7,8 @@
+ Name:       mesa-llvmpipe
+ 
+ Summary:    Mesa graphics libraries built for LLVMpipe
+-Version:    24.1.3
+-Release:    0
++Version:    24.1.3+git1
++Release:    2.kw1
+ License:    MIT
+ URL:        http://www.mesa3d.org/
+ Source0:    %{name}-%{version}.tar.bz2
+@@ -163,7 +163,7 @@ Mesa vulkan drivers.
+     -Dcpp_rtti=false \
+     -Ddri3=disabled \
+     -Degl=enabled \
+-    -Dgallium-drivers=swrast \
++    -Dgallium-drivers=swrast,virgl \
+     -Dgallium-opencl=disabled \
+     -Dgallium-va=disabled \
+     -Dgallium-vdpau=disabled \
+@@ -191,6 +191,14 @@ Mesa vulkan drivers.
+ 
+ %install
+ %meson_install
++# unkernel: strip here (a build outside OBS has no debuginfo step; the
++# Gallium megadriver is 124 MB unstripped), the megadriver once, then its
++# other names linked to it again (strip writes a new file).
++find %{buildroot}%{_libdir} -maxdepth 1 -name '*.so.*' -type f -exec strip --strip-unneeded {} +
++strip --strip-unneeded %{buildroot}%{_libdir}/dri/swrast_dri.so
++for d in kms_swrast virtio_gpu; do
++    ln -f %{buildroot}%{_libdir}/dri/swrast_dri.so %{buildroot}%{_libdir}/dri/${d}_dri.so
++done
+ 
+ %post libgbm -p /sbin/ldconfig
+ 
+@@ -303,3 +311,4 @@ Mesa vulkan drivers.
+ %{_datadir}/drirc.d/00-mesa-defaults.conf
+ %{_libdir}/dri/swrast_dri.so
+ %{_libdir}/dri/kms_swrast_dri.so
++%{_libdir}/dri/virtio_gpu_dri.so
