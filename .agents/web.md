@@ -409,7 +409,7 @@ deploying the page needs no kernel toolchain.
 - Display and input (`display.ts`, `Display.tsx`, both described at their
   top): the guest's display is a window (id `display`, Dock tile
   `#dock-display`, Ctrl-A d) that opens, focused, when a program attaches
-  it and goes 30 s after it lets go, unless another program takes it meanwhile (RELEASE_GRACE_MS, last frame kept); closing or minimizing it only hides the
+  it and goes when it lets go (Sailfish OS: up to two minutes later, with its last frame, unless another program takes it meanwhile; display.ts releaseGrace); closing or minimizing it only hides the
   picture. The mode offered to the guest is the window's content box in
   CSS pixels (before the window exists, the box it would open at: its
   last geometry, else a 4:3 box in the workspace's middle, or Sailfish OS's portrait 540x960 (display.ts defaultMode); turned while it
