@@ -34,7 +34,9 @@
 #   /etc/systemd/system       kw-rc (the kw layer's rc), kw-console (kwtty
 #                             login on hvc0, in place of serial-getty),
 #                             kwtty-serve; no kw-net: connman has eth0
-#                             (kw-adaptation); masked: serial-getty@hvc0
+#                             (kw-adaptation); masked: serial-getty@hvc0,
+#                             and what this kernel cannot run: quota_nld
+#                             (no quota netlink: QUOTA_NETLINK_INTERFACE)
 #   /usr/lib/modules, /usr/lib/firmware, /boot  empty (unkernel's kernel is
 #                             in the bundle)
 #   /usr/lib/kw-distro        "sailfish"
@@ -144,7 +146,7 @@ rm -rf "$stage/home/.zypp-cache"   # mic's
 install_tree "$here/rootfs" "$stage"
 install_common "$stage"
 w="$stage/etc/systemd/system"
-for u in serial-getty@hvc0.service; do
+for u in serial-getty@hvc0.service quota_nld.service; do
 	ln -sfn /dev/null "$w/$u"
 done
 mkdir -p "$w/multi-user.target.wants"
