@@ -540,8 +540,8 @@ export function tailscaleBlocker(server: string, key: string, pageProtocol: stri
 	return null;
 }
 
-/** The distros whose Mesa has the virgl driver (Alpine's has none). */
-export const GL_DISTROS: readonly string[] = ["debian"];
+/** The distros whose Mesa has the virgl driver (Alpine's has none; Sailfish OS's is the image's kw Mesa). */
+export const GL_DISTROS: readonly string[] = ["debian", "sailfish"];
 
 /** The GL option's default: on where the display is (?display=0: off). */
 export function glDefault(display: boolean): boolean {

@@ -1107,7 +1107,7 @@ deploying the page needs no kernel toolchain.
 ## Guest GL
 
 The Guest GL option (`?gl=`, the `#opt-gl` box in Settings' Display and
-sound; on by default on Debian where the display is: `?gl=0` turns it off, `?display=0` too
+sound; on by default on Debian and Sailfish OS (GL_DISTROS) where the display is: `?gl=0` turns it off, `?display=0` too
 unless `?gl=1`; config.ts `glDefault()`, saved only where it differs)
 boots with the SDK's `createKernel({ gl: true, gpu: true })` (js.md, Guest
 GL, virtio-gpu 3D; gl.md, The DRM path): the guest's Mesa renders through
