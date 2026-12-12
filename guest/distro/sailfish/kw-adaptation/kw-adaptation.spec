@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.4
+Version:    0.5
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -94,6 +94,15 @@ cat > %{buildroot}%{_unitdir}/autologin@.service.d/60-kw-novt.conf <<'EOF'
 TTYPath=
 EOF
 
+# lipstick (Type=notify) has a minute to start; on the emulated CPU with
+# llvmpipe it takes about 100 s, and systemd kills it and starts it again,
+# for ever. Five minutes.
+install -d %{buildroot}%{_userunitdir}/lipstick.service.d
+cat > %{buildroot}%{_userunitdir}/lipstick.service.d/60-kw-timeout.conf <<'EOF'
+[Service]
+TimeoutStartSec=5min
+EOF
+
 # connman: eth0 by DHCP.
 install -d %{buildroot}/var/lib/connman
 cat > %{buildroot}/var/lib/connman/kw-eth0.config <<'EOF'
@@ -118,6 +127,7 @@ EOF
 %{_datadir}/ssu/board-mappings.d/05-kw.ini
 %{_datadir}/kw-adaptation/board
 %{_unitdir}/autologin@.service.d/60-kw-novt.conf
+%{_userunitdir}/lipstick.service.d/60-kw-timeout.conf
 %dir %{_sysconfdir}/kw-adaptation
 %config %{_sysconfdir}/kw-adaptation/kms.json
 /var/lib/environment/compositor/60-kw.conf
