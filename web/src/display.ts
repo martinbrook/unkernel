@@ -21,7 +21,8 @@
 //   distro's defaultMode: Sailfish OS's portrait phone, scaled down to fit
 //   the workspace) in its middle;
 // - the mode: when a program first opens /dev/fb0 the kernel asks for a
-//   size, and gets the Display window's content box in CSS pixels (size());
+//   size, and gets the Display window's content box in CSS pixels (size();
+//   a distro's fixedMode instead, whatever the window: Sailfish OS's phone);
 //   before the window exists, the box it would open at (its last geometry,
 //   else the default box; in compact mode the workspace under the window's
 //   strip, or the page when it would cover it). The kernel may pick less (at
@@ -93,6 +94,8 @@ export interface DisplayUiOptions {
 	defaultMode?: { w: number; h: number };
 	/** How long the window stays, with its last frame, after a program lets go of the display (ms; default 0: it closes). */
 	releaseGrace?: number;
+	/** The size to offer the guest whatever the window's (a phone's screen; the picture is scaled to the window). */
+	fixedMode?: { w: number; h: number; dpi: number };
 }
 
 export interface DisplayUi {
@@ -431,6 +434,7 @@ export function createDisplayUi(opts: DisplayUiOptions): DisplayUi {
 	return {
 		// CSS pixels are 96 to the inch by definition, so the guest can work out a DPI.
 		size: () => {
+			if (opts.fixedMode) return { width: opts.fixedMode.w, height: opts.fixedMode.h, dpi: opts.fixedMode.dpi };
 			let box = predicted();
 			const host = hostEl;
 			if (wm.get(DISPLAY_WIN) && host?.isConnected && host.clientWidth > 0 && host.clientHeight > 0) {

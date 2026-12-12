@@ -178,8 +178,11 @@ export function start(): void {
 		vm: () => (vm instanceof KernelInstance || vm instanceof WorkerKernel ? vm : null), touch: cfg.mobile, sendTty: (s) => KW.term?.send(s),
 		appCursor: () => !!KW.term?.appCursor(),
 		focusTerminal: () => KW.term?.focus(),
-		// Sailfish OS is a phone's: a portrait window (540x960, the size of its z1.0 graphics).
-		defaultMode: cfg.guest === "sailfish" ? { w: 540, h: 960 } : undefined,
+		// Sailfish OS is a phone's: the Jolla Phone's screen (1080x2260, 6.36 in, about 390 ppi;
+		// the image has its pixel ratio, 2.0) whatever the window, which opens portrait at half
+		// that and scales the picture: near 1:1 on a 2x display, smaller but sharp on a 1x one.
+		defaultMode: cfg.guest === "sailfish" ? { w: 540, h: 1130 } : undefined,
+		fixedMode: cfg.guest === "sailfish" ? { w: 1080, h: 2260, dpi: 390 } : undefined,
 		// Its first-boot wizard lets go of the display, and lipstick shows its first frame
 		// about 50 s later (a CLI boot, 4 CPUs): the window waits two minutes for it.
 		releaseGrace: cfg.guest === "sailfish" ? 120_000 : 0,

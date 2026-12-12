@@ -410,9 +410,9 @@ deploying the page needs no kernel toolchain.
   top): the guest's display is a window (id `display`, Dock tile
   `#dock-display`, Ctrl-A d) that opens, focused, when a program attaches
   it and goes when it lets go (Sailfish OS: up to two minutes later, with its last frame, unless another program takes it meanwhile; display.ts releaseGrace); closing or minimizing it only hides the
-  picture. The mode offered to the guest is the window's content box in
+  picture. The mode offered to the guest (Sailfish OS: a fixed 1080x2260, the Jolla Phone's, display.ts fixedMode) is otherwise the window's content box in
   CSS pixels (before the window exists, the box it would open at: its
-  last geometry, else a 4:3 box in the workspace's middle, or Sailfish OS's portrait 540x960 (display.ts defaultMode); turned while it
+  last geometry, else a 4:3 box in the workspace's middle, or Sailfish OS's portrait 540x1130 (display.ts defaultMode); turned while it
   covers a portrait phone turned), and the canvas is scaled to fit. kwfb
   takes it at a program's first open; virtio-gpu (guest GL) is told when
   the box settles at another size while shown (a ResizeObserver,
