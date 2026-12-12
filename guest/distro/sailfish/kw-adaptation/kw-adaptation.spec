@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.7
+Version:    0.8
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -65,10 +65,18 @@ echo unkernel > %{buildroot}%{_datadir}/kw-adaptation/board
 # EGL_PLATFORM=wayland for the apps, with which Mesa takes eglfs's GBM
 # device for a Wayland display and lipstick crashes in eglInitialize; on
 # a libhybris device the compositor's own value (hwcomposer) replaces it.
+# QT_QPA_EVDEV_MOUSE_PARAMETERS: the pointer is unkernel's tablet
+# (kwinput tablet, event2, after the keyboard and the relative mouse),
+# which the page drives with absolute positions. udev calls it a mouse,
+# and Qt's evdev mouse handler without "abs" takes its raw coordinates for
+# relative motion (a small move, a big jump); with abs it scales them to
+# the screen. Naming the device also leaves the relative mouse out, so the
+# two do not both move the pointer.
 install -d %{buildroot}/var/lib/environment/compositor
 cat > %{buildroot}/var/lib/environment/compositor/60-kw.conf <<'EOF'
 EGL_PLATFORM=drm
 QT_QPA_PLATFORM=eglfs
+QT_QPA_EVDEV_MOUSE_PARAMETERS=/dev/input/event2:abs
 QT_QPA_EGLFS_INTEGRATION=eglfs_kms
 QT_QPA_EGLFS_KMS_CONFIG=/etc/kw-adaptation/kms.json
 QT_QPA_EGLFS_HIDECURSOR=1
