@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.3
+Version:    0.4
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -61,8 +61,13 @@ echo unkernel > %{buildroot}%{_datadir}/kw-adaptation/board
 # The session itself is stock Sailfish OS: graphical.target starts
 # start-user-session, which logs in the user of UID_MIN (100000,
 # defaultuser; the kickstart makes it) with autologin@100000.
+# EGL_PLATFORM=drm: the session's environment (50-jolla-ui.conf) has
+# EGL_PLATFORM=wayland for the apps, with which Mesa takes eglfs's GBM
+# device for a Wayland display and lipstick crashes in eglInitialize; on
+# a libhybris device the compositor's own value (hwcomposer) replaces it.
 install -d %{buildroot}/var/lib/environment/compositor
 cat > %{buildroot}/var/lib/environment/compositor/60-kw.conf <<'EOF'
+EGL_PLATFORM=drm
 QT_QPA_PLATFORM=eglfs
 QT_QPA_EGLFS_INTEGRATION=eglfs_kms
 QT_QPA_EGLFS_KMS_CONFIG=/etc/kw-adaptation/kms.json
