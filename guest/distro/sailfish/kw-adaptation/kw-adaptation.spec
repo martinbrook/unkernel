@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.8
+Version:    0.9
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -28,6 +28,14 @@ Requires:   ohm-plugin-resolver
 Requires:   ohm-plugin-ruleengine
 Requires:   ohm-plugin-signaling
 Requires:   policy-settings-common
+# The graphics for a pixel ratio of 2.0 (below): the Jolla Phone's screen.
+Requires:   sailfish-content-graphics-default-z2.0
+Requires:   sailfish-content-graphics-closed-z2.0
+Requires:   sailfish-device-encryption-unlock-ui-resources-z2.0
+Requires:   sailfish-minui-resources-z2.0
+Requires:   sailfish-upgrade-ui-resources-z2.0
+Requires:   sailfish-upgrade-ui-resources-logo-z2.0
+Requires(post): dconf
 
 %description
 The device adaptation of Sailfish OS on unkernel: ssu board mapping,
@@ -81,6 +89,19 @@ QT_QPA_EGLFS_INTEGRATION=eglfs_kms
 QT_QPA_EGLFS_KMS_CONFIG=/etc/kw-adaptation/kms.json
 QT_QPA_EGLFS_HIDECURSOR=1
 LIPSTICK_OPTIONS=-plugin evdevtouch -plugin evdevkeyboard
+QT_QPA_EGLFS_PHYSICAL_WIDTH=70
+QT_QPA_EGLFS_PHYSICAL_HEIGHT=146
+EOF
+
+# The screen is the Jolla Phone's (the page offers 1080x2260; 6.36 in, about
+# 390 ppi: QT_QPA_EGLFS_PHYSICAL_* above, in mm): Silica's pixel ratio 2.0
+# with the z2.0 graphics, 540 points across as on the first Jolla. Without
+# them lipstick has "No pixel ratio defined" and 1.0.
+install -d %{buildroot}%{_sysconfdir}/dconf/db/vendor.d
+cat > %{buildroot}%{_sysconfdir}/dconf/db/vendor.d/kw-silica.txt <<'EOF'
+[desktop/sailfish/silica]
+theme_pixel_ratio=2.0
+theme_icon_subdir='z2.0'
 EOF
 install -d %{buildroot}%{_sysconfdir}/kw-adaptation
 cat > %{buildroot}%{_sysconfdir}/kw-adaptation/kms.json <<'EOF'
@@ -139,6 +160,9 @@ cat > %{buildroot}%{_sysconfdir}/mce/90-kw-display.conf <<'EOF'
 /system/osso/dsm/display/display_never_blank=1
 EOF
 
+%post
+dconf update || :
+
 %files
 %{_datadir}/ssu/board-mappings.d/05-kw.ini
 %{_datadir}/kw-adaptation/board
@@ -147,5 +171,6 @@ EOF
 %dir %{_sysconfdir}/kw-adaptation
 %config %{_sysconfdir}/kw-adaptation/kms.json
 /var/lib/environment/compositor/60-kw.conf
+%config %{_sysconfdir}/dconf/db/vendor.d/kw-silica.txt
 /var/lib/connman/kw-eth0.config
 %config %{_sysconfdir}/mce/90-kw-display.conf
