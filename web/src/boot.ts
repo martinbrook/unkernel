@@ -189,6 +189,9 @@ export function start(): void {
 		// about 50 s later (a CLI boot, 4 CPUs): the window waits two minutes for it.
 		releaseGrace: cfg.guest === "sailfish" ? 120_000 : 0,
 	});
+	// Nor does it want the touch controls (a stick and buttons over the picture): hidden at
+	// first, unless they were shown or hidden on purpose (the chip; prefs.ts padHidden).
+	if (cfg.guest === "sailfish" && store("padHidden") === null) ui$().set((s) => ({ display: { ...s.display, controls: false } }));
 
 	// --- data disk (persistent /data) -------------------------------------------
 	// Shown in System's Environment list ("Data disk", "Storage") and Settings'
