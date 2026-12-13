@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.10
+Version:    0.11
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -152,6 +152,41 @@ Enable=true
 Tethering=false
 EOF
 
+# Even so, at boot something switches Wired off again ("technology state
+# change not notified"; a restart of connman, or Powered set later, keeps
+# it on): kw-wired-on powers it once connman is up, and again whenever it
+# is off within the first minute.
+install -d %{buildroot}%{_libexecdir}
+cat > %{buildroot}%{_libexecdir}/kw-wired-on <<'EOF'
+#!/bin/sh
+# Power connman's Wired technology (eth0), checking every 5 s for a minute.
+t=/net/connman/technology/ethernet
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+	if ! dbus-send --system --print-reply --dest=net.connman "$t" net.connman.Technology.GetProperties 2>/dev/null |
+		grep -A1 '"Powered"' | grep -q 'boolean true'; then
+		dbus-send --system --print-reply --dest=net.connman "$t" net.connman.Technology.SetProperty \
+			string:Powered variant:boolean:true >/dev/null 2>&1
+	fi
+	sleep 5
+done
+EOF
+chmod 755 %{buildroot}%{_libexecdir}/kw-wired-on
+install -d %{buildroot}%{_unitdir}/multi-user.target.wants
+cat > %{buildroot}%{_unitdir}/kw-wired-on.service <<'EOF'
+[Unit]
+Description=unkernel: power connman's wired network
+After=connman.service
+Wants=connman.service
+
+[Service]
+Type=simple
+ExecStart=%{_libexecdir}/kw-wired-on
+
+[Install]
+WantedBy=multi-user.target
+EOF
+ln -s ../kw-wired-on.service %{buildroot}%{_unitdir}/multi-user.target.wants/kw-wired-on.service
+
 # mce: the display never blanks nor dims on its own, in the key=value
 # form of mce's /etc/mce/*.conf: inhibit_blank_mode 3 (stay on) holds only
 # while unlocked, and from the lockscreen mce blanks after 10 s anyway, so
@@ -175,5 +210,8 @@ dconf update || :
 /var/lib/environment/compositor/60-kw.conf
 %config %{_sysconfdir}/dconf/db/vendor.d/kw-silica.txt
 %dir %attr(0700,root,root) /home/.system/var/lib/connman
+%{_libexecdir}/kw-wired-on
+%{_unitdir}/kw-wired-on.service
+%{_unitdir}/multi-user.target.wants/kw-wired-on.service
 %config(noreplace) %attr(0600,root,root) /home/.system/var/lib/connman/settings
 %config %{_sysconfdir}/mce/90-kw-display.conf
