@@ -42,7 +42,9 @@
 //   While a program reads a mouse, the whole content under the
 //   controls (#fb-touch, letterbox included) takes touches: with the
 //   tablet open in "mouse" mode the pointer goes where the finger is (tap =
-//   left click there), in "trackpad" mode a drag moves it from where it is
+//   left click there; with the touchPress option, Sailfish OS's, the finger
+//   holds the left button down while it touches, so a drag is a swipe), in
+//   "trackpad" mode a drag moves it from where it is
 //   (tap = left click); the chip at the top right switches, and is kept in
 //   localStorage. With only the relative mouse open it is always a
 //   trackpad.
@@ -295,15 +297,24 @@ function Picture({ opts, aw, ah, rot, live, width, height, mouse, tablet, touchM
 	// canvas, and on touch devices on the whole content box (#fb-touch).
 	const touches = useRef(new Map<number, { x: number; y: number; t: number; moved: number }>());
 	const direct = () => absolute() && touchMode === "mouse";
+	// With opts.touchPress (Sailfish OS) the first finger in direct mode holds the left
+	// button from down to up, so drags are swipes and flicks, not hovering; no tap click.
+	const pressing = useRef<number | null>(null);
+	const press = () => opts.touchPress && direct();
 	const touchDown = (e: ReactPointerEvent) => {
 		e.preventDefault();
 		e.currentTarget.setPointerCapture(e.pointerId);
 		touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 });
 		if (direct()) to(e);
+		if (press() && pressing.current === null) {
+			pressing.current = e.pointerId;
+			evdev()?.tabletButton(BTN_LEFT, true);
+		}
 	};
 	const touchMove = (e: ReactPointerEvent) => {
 		const t = touches.current.get(e.pointerId);
 		if (!t) return;
+		if (pressing.current !== null && pressing.current !== e.pointerId) return;
 		const [dx, dy] = unturn(rot, e.clientX - t.x, e.clientY - t.y);
 		t.x = e.clientX;
 		t.y = e.clientY;
@@ -317,6 +328,12 @@ function Picture({ opts, aw, ah, rot, live, width, height, mouse, tablet, touchM
 		const s = touches.current.get(e.pointerId);
 		if (!s) return;
 		touches.current.delete(e.pointerId);
+		if (pressing.current === e.pointerId) {
+			pressing.current = null;
+			evdev()?.tabletButton(BTN_LEFT, false);
+			return;
+		}
+		if (pressing.current !== null) return;
 		if (e.type === "pointerup" && s.moved < TAP_PX && performance.now() - s.t < TAP_MS) tapClick();
 	};
 

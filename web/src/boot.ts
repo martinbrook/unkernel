@@ -183,6 +183,8 @@ export function start(): void {
 		// that and scales the picture: near 1:1 on a 2x display, smaller but sharp on a 1x one.
 		defaultMode: cfg.guest === "sailfish" ? { w: 540, h: 1130 } : undefined,
 		fixedMode: cfg.guest === "sailfish" ? { w: 1080, h: 2260, dpi: 390 } : undefined,
+		// A UI of swipes: on a touch device a finger presses where it touches (Display.tsx).
+		touchPress: cfg.guest === "sailfish",
 		// Its first-boot wizard lets go of the display, and lipstick shows its first frame
 		// about 50 s later (a CLI boot, 4 CPUs): the window waits two minutes for it.
 		releaseGrace: cfg.guest === "sailfish" ? 120_000 : 0,

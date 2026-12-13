@@ -96,6 +96,8 @@ export interface DisplayUiOptions {
 	releaseGrace?: number;
 	/** The size to offer the guest whatever the window's (a phone's screen; the picture is scaled to the window). */
 	fixedMode?: { w: number; h: number; dpi: number };
+	/** Touch in "mouse" mode is a touchscreen's: a finger presses the tablet's left button where it is down, drags with it held and lets go when lifted (a UI made of swipes). */
+	touchPress?: boolean;
 }
 
 export interface DisplayUi {
