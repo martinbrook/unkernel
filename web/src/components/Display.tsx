@@ -296,7 +296,8 @@ function Picture({ opts, aw, ah, rot, live, width, height, mouse, tablet, touchM
 	// (drags move the pointer from where it is, a short tap clicks). On the
 	// canvas, and on touch devices on the whole content box (#fb-touch).
 	const touches = useRef(new Map<number, { x: number; y: number; t: number; moved: number }>());
-	const direct = () => absolute() && touchMode === "mouse";
+	// opts.touchPress (Sailfish OS): always direct, whatever the saved touch mode.
+	const direct = () => absolute() && (touchMode === "mouse" || !!opts.touchPress);
 	// With opts.touchPress (Sailfish OS) the first finger in direct mode holds the left
 	// button from down to up, so drags are swipes and flicks, not hovering; no tap click.
 	const pressing = useRef<number | null>(null);

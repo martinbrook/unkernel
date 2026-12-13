@@ -338,7 +338,7 @@ export function Pad({ opts, rot, covering, portrait, rotate, layout, tablet, tou
 					{covering && chip("tty", "Hide the display: back to the windows", () => setDisplayShown(false))}
 					{offerFullscreen() && chip(<FullscreenIcon on={full} />, full ? "Leave full screen" : "Full screen", () => void toggleFullscreen().then((m) => m && KW.ui?.toast(m)), full)}
 					{portrait && chip(<RotateIcon />, rotate ? "Rotated: hold the phone sideways (tap to turn back)" : "Rotate the display", () => setRotate(!rotate), rotate)}
-					{tablet && chip(touchMode === "mouse" ? <PointerIcon /> : <TrackpadIcon />, touchMode === "mouse" ? "Touch: the pointer goes to your finger (tap for trackpad)" : "Touch: drag to move the pointer (tap for mouse)", () => setTouchMode(touchMode === "mouse" ? "trackpad" : "mouse"))}
+					{tablet && !opts.touchPress && chip(touchMode === "mouse" ? <PointerIcon /> : <TrackpadIcon />, touchMode === "mouse" ? "Touch: the pointer goes to your finger (tap for trackpad)" : "Touch: drag to move the pointer (tap for mouse)", () => setTouchMode(touchMode === "mouse" ? "trackpad" : "mouse"))}
 					{controls && chip(L.name, `Buttons: ${L.name} (tap for ${LAYOUTS[L.next].name})`, () => setPadLayout(L.next))}
 					{chip(<KeyboardIcon />, kbd ? "Hide the keyboard" : "Show the keyboard", toggleKbd, kbd)}
 					{chip(<GamepadIcon />, controls ? "Hide the stick and buttons" : "Show the stick and buttons", () => setControls(!controls), controls)}
