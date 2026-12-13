@@ -9,7 +9,7 @@
 # this spec alone.
 
 Name:       kw-adaptation
-Version:    0.9
+Version:    0.10
 Release:    1
 Summary:    unkernel device adaptation for Sailfish OS
 License:    GPLv2+
@@ -137,17 +137,19 @@ cat > %{buildroot}%{_userunitdir}/lipstick.service.d/60-kw-timeout.conf <<'EOF'
 TimeoutStartSec=5min
 EOF
 
-# connman: eth0 by DHCP.
-install -d %{buildroot}/var/lib/connman
-cat > %{buildroot}/var/lib/connman/kw-eth0.config <<'EOF'
+# connman: eth0 by DHCP. Sailfish OS's connman keeps its state under
+# StorageRoot (main.conf: /home/.system/var/lib), and there its Wired
+# technology starts powered off: eth0 stays down and the device offline.
+# Its settings with Wired on (the directory 0700, as connman makes it);
+# DHCP on the cable service is its default.
+install -d -m 0700 %{buildroot}/home/.system/var/lib/connman
+cat > %{buildroot}/home/.system/var/lib/connman/settings <<'EOF'
 [global]
-Name = unkernel
-Description = unkernel: eth0 by DHCP
+OfflineMode=false
 
-[service_kw_eth0]
-Type = ethernet
-IPv4 = dhcp
-IPv6 = off
+[Wired]
+Enable=true
+Tethering=false
 EOF
 
 # mce: the display never blanks nor dims on its own, in the key=value
@@ -172,5 +174,6 @@ dconf update || :
 %config %{_sysconfdir}/kw-adaptation/kms.json
 /var/lib/environment/compositor/60-kw.conf
 %config %{_sysconfdir}/dconf/db/vendor.d/kw-silica.txt
-/var/lib/connman/kw-eth0.config
+%dir %attr(0700,root,root) /home/.system/var/lib/connman
+%config(noreplace) %attr(0600,root,root) /home/.system/var/lib/connman/settings
 %config %{_sysconfdir}/mce/90-kw-display.conf
