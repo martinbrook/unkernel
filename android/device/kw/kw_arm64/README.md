@@ -40,7 +40,8 @@ sound and networking are not tested yet on this version.
     m systemimage vendorimage userdataimage ramdisk vendorramdisk
 
 The patches fit this tag, not other versions of AOSP. `cp4a` is the release
-config that this release was made for.
+config that this release was made for. Leave `OUT_DIR` unset or relative:
+Soong stops at an absolute one.
 
 The kernel is unkernel's with the Android options: `kw_android.config`
 (and on SMP `kw_android_smp.config`) merged over `kw_defconfig`
@@ -61,10 +62,12 @@ apply to: `packages/modules/Connectivity`, `bpf/loader/NetBpfLoad.cpp`.
   and on `ro.boot.hardware=kw` the plain objects are used instead of the
   `@funcs` ones, whose callbacks need a JIT.
 - `0002` chooses maps and programs as if the kernel were 6.6, on
-  `ro.boot.hardware=kw`. The traffic programs for 7.3 and later are only for
-  Android 27Q2 and later, and the others end before 7.3. So netd found none,
-  stopped, and Android restarted about 30 s into the boot. A kernel that
-  reports 6.6 would do as well, but every program would see that version.
+  `ro.boot.hardware=kw`. For 7.3 and later, the programs for incoming
+  traffic and for socket options are only for Android 27Q2 and later, and the
+  one for outgoing traffic is only in the `@funcs` object. So netd did not
+  find them, stopped, and Android restarted about 30 s into the boot. A
+  kernel that reports 6.6 would do as well, but every program would see that
+  version.
 
 No framework, ART, bionic, init or SystemUI source changes. The rest is
 configuration in this tree (product makefiles, BoardConfig, init and
