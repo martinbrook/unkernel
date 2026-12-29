@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 martin brook
+name: "cp4a"
+aconfig_value_sets: "aconfig_value_set-kw_arm64-cp4a"

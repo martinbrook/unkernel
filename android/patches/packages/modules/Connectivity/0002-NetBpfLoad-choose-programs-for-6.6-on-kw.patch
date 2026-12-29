@@ -1,0 +1,45 @@
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index ac680d7..7b49ad0 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -350,6 +350,16 @@ static enum bpf_attach_type fixup_attach(enum bpf_prog_type prog_type, enum bpf_
+     return expected_attach_type;
+ }
+ 
++// The kernel version that maps and programs are chosen by. On unkernel (arch/wasm)
++// that is 6.6: the plain objects have no traffic programs for 6.6.118+ (those are
++// in the @funcs ones, which need a JIT), and those for 7.3 are for 27Q2+ only.
++// Everything else uses the real version.
++static unsigned selectionKernelVer() {
++    static const unsigned ver =
++        GetProperty("ro.boot.hardware", "") == "kw" ? KVER(6, 6, 0) : kernelVer;
++    return ver;
++}
++
+ static bool prepareLoadMaps(const struct bpf_object* obj, const span<const struct bpf_map_def> md) {
+     for (unsigned i = 0; i < md.size(); i++) {
+         struct bpf_map* m = bpf_object__find_map_by_name(obj, md[i].name());
+@@ -367,9 +377,9 @@ static bool prepareLoadMaps(const struct bpf_object* obj, const span<const struc
+             continue;
+         }
+ 
+-        if (kernelVer < md[i].min_kver || kernelVer >= md[i].max_kver) {
++        if (selectionKernelVer() < md[i].min_kver || selectionKernelVer() >= md[i].max_kver) {
+             ALOGD("skipping map %s: kernel version 0x%x is outside required range [0x%x, 0x%x)",
+-                  md[i].name(), kernelVer, md[i].min_kver, md[i].max_kver);
++                  md[i].name(), selectionKernelVer(), md[i].min_kver, md[i].max_kver);
+             bpf_map__set_autocreate(m, false);
+             continue;
+         }
+@@ -390,9 +400,9 @@ static bool prepareLoadProgs(const struct bpf_object* obj, const vector<codeSect
+ 
+         unsigned min_kver = cs[i].prog_def->min_kver;
+         unsigned max_kver = cs[i].prog_def->max_kver;
+-        if (kernelVer < min_kver || kernelVer >= max_kver) {
++        if (selectionKernelVer() < min_kver || selectionKernelVer() >= max_kver) {
+             ALOGD("skipping prog %s: kernel version 0x%x is outside required range [0x%x, 0x%x)",
+-                  cs[i].prog_def->name(), kernelVer, min_kver, max_kver);
++                  cs[i].prog_def->name(), selectionKernelVer(), min_kver, max_kver);
+             bpf_program__set_autoload(prog, false);
+             continue;
+         }

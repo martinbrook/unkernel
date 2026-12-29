@@ -1,6 +1,6 @@
 # kw_arm64: AOSP device for unkernel
 
-The AOSP (Android 16) device for unkernel: Linux on arch/wasm, with user
+The AOSP (Android 17, `android-17.0.0_r2`) device for unkernel: Linux on arch/wasm, with user
 space on kwemu's ARMv8.0 CPU.
 
 ## Status
@@ -19,17 +19,28 @@ On kernel bundle 0080, in a browser with virtio-gpu and guest GL (see Run):
   canvas is a touch, and keys go to Android while the canvas has focus.
   Both confirmed in Chrome on a laptop (2026-12-02).
 
+Android 17 (`android-17.0.0_r2`, release config `cp4a`), on Linux 7.3.8,
+2026-12-29: `sys.boot_completed` after 307 s on a first boot in headless
+Chromium (software GL, 8 CPUs, 2 GB), next to 332 s for the build from
+`android-latest-release` before it. In a desktop browser over a network, the
+home screen came after about 320 s on the first boot, with an empty image
+cache, and 140 s on the second. These are single runs. No crashes. Touch,
+sound and networking are not tested yet on this version.
+
 ## Build (on a machine with about 400 GB free and 64 GB RAM)
 
     mkdir aosp && cd aosp
-    repo init -u https://android.googlesource.com/platform/manifest -b android-latest-release
+    repo init -u https://android.googlesource.com/platform/manifest -b android-17.0.0_r2
     repo sync -c -j8
     mkdir -p device/kw && cp -r <unkernel>/android/device/kw/kw_arm64 device/kw/
     git -C packages/modules/Connectivity apply \
         <unkernel>/android/patches/packages/modules/Connectivity/*.patch
     source build/envsetup.sh
-    lunch kw_arm64-trunk_staging-userdebug
+    lunch kw_arm64-cp4a-userdebug
     m systemimage vendorimage userdataimage ramdisk vendorramdisk
+
+The patches fit this tag, not other versions of AOSP. `cp4a` is the release
+config that this release was made for.
 
 The kernel is unkernel's with the Android options: `kw_android.config`
 (and on SMP `kw_android_smp.config`) merged over `kw_defconfig`
@@ -43,11 +54,17 @@ into a build directory of its own so the default kernel's stays:
 ### Changes to stock AOSP
 
 Everything outside this device tree is stock AOSP, with one exception.
-`android/patches/` holds it, as a patch against the AOSP project it applies
-to: `packages/modules/Connectivity/bpf/loader/NetBpfLoad.cpp` (+6 −2), for
-a kernel with no BPF JIT. A missing JIT is only a warning, and on
-`ro.boot.hardware=kw` the plain dscpPolicy and netd objects are used
-instead of the `@funcs` ones, whose callbacks need a JIT.
+`android/patches/` holds it, as two patches against the AOSP project they
+apply to: `packages/modules/Connectivity`, `bpf/loader/NetBpfLoad.cpp`.
+
+- `0001` is for a kernel with no BPF JIT. A missing JIT is only a warning,
+  and on `ro.boot.hardware=kw` the plain objects are used instead of the
+  `@funcs` ones, whose callbacks need a JIT.
+- `0002` chooses maps and programs as if the kernel were 6.6, on
+  `ro.boot.hardware=kw`. The traffic programs for 7.3 and later are only for
+  Android 27Q2 and later, and the others end before 7.3. So netd found none,
+  stopped, and Android restarted about 30 s into the boot. A kernel that
+  reports 6.6 would do as well, but every program would see that version.
 
 No framework, ART, bionic, init or SystemUI source changes. The rest is
 configuration in this tree (product makefiles, BoardConfig, init and
@@ -220,9 +237,9 @@ The screen, if an older userdata has a timeout and it has gone to sleep:
 - `armv8-a` with a generic CPU: kwemu has no LSE atomics, PAC, BTI or SVE.
 - No kernel, bootloader, recovery, AVB or modules: unkernel's CLI (or the
   page) is the bootloader and the kernel is the wasm build.
-- erofs (uncompressed) for system, vendor and APEX payloads: unkernel can't
-  read lz4 erofs (`vm_map_ram` on VMALLOC_FLAT). ext4 for userdata, flat
-  partitions. dm-linear is in the kernel for dynamic partitions later.
+- erofs (uncompressed) for system and vendor: unkernel can't read lz4 erofs
+  (`vm_map_ram` on VMALLOC_FLAT). APEX payloads are ext4 with `cp4a`. ext4
+  for userdata, flat partitions. dm-linear is in the kernel for dynamic partitions later.
 - `PRODUCT_COMPRESSED_APEX := false`: plain .apex files, so apexd never
   decompresses into /data, and init keeps one mount namespace.
 - Full dexpreopt with the `speed` filter and `ro.hw_timeout_multiplier=20`.
@@ -262,7 +279,7 @@ The screen, if an older userdata has a timeout and it has gone to sleep:
   after each wake.
 - `android.server.enable_theme_service` off (`release/`, a release config map
   that kw_arm64.mk adds to `PRODUCT_RELEASE_CONFIG_MAPS`, so its flag values
-  override build/release's for trunk_staging). ThemeManagerService holds
+  override build/release's for cp4a and trunk_staging). ThemeManagerService holds
   the screen until the wallpaper's colours arrive, and on kw they never do;
   its fallback is BOOT_COMPLETED, which waits for the screen, so every boot
   sat on the animation until the 600 s BOOT TIMEOUT.
@@ -284,7 +301,7 @@ The screen, if an older userdata has a timeout and it has gone to sleep:
   `kw_unavailable_features.xml` takes their features out of
   `handheld_core_hardware.xml`'s set, so the framework doesn't expect them.
 - The platform bpfloader still fails on timeInState, dmabufIter,
-  fuseMedia, bpfLockContention and memevents. Nothing crashes on them yet.
+  fuseMedia, wakeupsourcesIter and memevents. Nothing crashes on them yet.
 - netd: no `xt_quota2`.
 - AlarmManager: no RTC, so the `*_ALARM` clocks fail.
 - No suspend: the suspend HAL may need a stub.
