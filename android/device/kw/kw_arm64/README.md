@@ -24,8 +24,8 @@ Android 17 (`android-17.0.0_r2`, release config `cp4a`), on Linux 7.3.8,
 Chromium (software GL, 8 CPUs, 2 GB), next to 332 s for the build from
 `android-latest-release` before it. In a desktop browser over a network, the
 home screen came after about 320 s on the first boot, with an empty image
-cache, and 140 s on the second. These are single runs. No crashes. Touch,
-sound and networking are not tested yet on this version.
+cache, and 140 s on the second. These are single runs. No crashes. Touch
+works. Sound and networking are not tested yet on this version.
 
 ## Build (on a machine with about 400 GB free and 64 GB RAM)
 
