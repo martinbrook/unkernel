@@ -27,6 +27,11 @@ home screen came after about 320 s on the first boot, with an empty image
 cache, and 140 s on the second. These are single runs. No crashes. Touch
 works. Sound and networking are not tested yet on this version.
 
+The build below uses Soong. The same phone can also be built with BuildStream,
+without Soong: see
+[buildstream-aosp-poc](https://github.com/martinbrook/buildstream-aosp-poc#the-arm64-phone-for-unkernel).
+Its images start to the home screen in the same time, and touch works.
+
 ## Build (on a machine with about 400 GB free and 64 GB RAM)
 
     mkdir aosp && cd aosp
